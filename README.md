@@ -1,0 +1,35 @@
+# Noah
+
+Noah is a window on a [Digital Mind](https://github.com/gellsmore-svg/Abigail). It opens in your browser and shows, from the
+records themselves:
+
+- **The mind**: what is understood, what is not settled, how understanding has changed, and what the work is for.
+- **Work**: what Abigail suggests to you, what you have undertaken, what Abigail does, and what is done together. You can see
+  what is waiting, what has a result to be judged, and what needs to be looked at again, and why.
+- **Relations**: one thing at a time, with what it comes from and what comes of it. Follow a relation, hide the kinds you do not
+  need, and go back along the way you came.
+
+Noah keeps nothing. Memories belong to Abigail and tasks to Jethro. Noah asks them each time you look, and what you answer or
+put right goes to them in your words. Everything Noah shows can also be reached with the `abigail` command.
+
+## Start
+
+Install Noah in the environment where Abigail is installed, and open it:
+
+```bash
+~/.abigail/venv/bin/pip install "git+https://github.com/gellsmore-svg/Noah.git"
+~/.abigail/venv/bin/noah
+```
+
+It prints an address, opens it in your browser, and runs until you press Ctrl-C. `--mind DIR` opens another mind, `--port 0`
+takes any free port, and `--no-browser` only prints the address.
+
+## What to know
+
+- It listens only on this machine, and only the page opened from the printed address can read or act. Anyone who can use your
+  account on this machine can open the mind without Noah.
+- It acts as the person that the mind was set up for. A mind has one audience: whoever can open it sees all of it.
+- Noah loads nothing from the internet.
+- `Noa`, without the h, is a different project that sets up runtimes.
+
+[How it is built](docs/design.md) says how another component can be shown here too.
