@@ -14,7 +14,7 @@ import subprocess
 import threading
 
 ACTS = ("answer", "correct")
-OWNER = re.compile(r"([a-z][a-z0-9._-]{0,39}):[a-z][a-z0-9._-]*:")
+OWNER = re.compile(r"([a-z][a-z0-9._-]{0,39})(?::[A-Za-z0-9._-]{1,100})?/([a-z][a-z0-9._-]{0,39})/.")  # keturah.reference.v1
 
 
 class Refused(Exception):
@@ -114,8 +114,8 @@ class Providers:
         ref = arguments.get("ref")
         provider = self.answering_for(ref) if ref else self.providers[0]
         if provider is None:
-            return {"ref": ref, "title": ref, "current": None, "links": [], "more": 0, "kind": "",
-                    "service": ref.split(":", 1)[0],
+            return {"ref": ref, "title": ref, "current": None, "links": [], "more": 0,
+                    "kind": OWNER.match(ref)[2], "service": OWNER.match(ref)[1],
                     "about": {"held_elsewhere": "Nothing that is connected here can show this. The reference is still good."}}
         return provider.ask(operation, **arguments)
 

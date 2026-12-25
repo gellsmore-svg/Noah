@@ -171,7 +171,7 @@ function further(ref) {
 }
 
 const KINDS = { memory: "understanding", change: "a saved change", question: "a question on the agenda", enquiry: "an enquiry", passage: "a passage" };
-function kindOf(ref) { const kind = ref.split(":")[1] || ""; return KINDS[kind] || (kind ? `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}` : ""); }
+function kindOf(ref) { const kind = ref.split("/")[1] || ""; return KINDS[kind] || (kind ? `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}` : ""); }
 
 function join(picture) {
   const svg = picture.querySelector("svg"), middle = picture.querySelector("[data-middle]");
@@ -226,7 +226,7 @@ function taskParts(node) {
       ["Undertaken by", links("is undertaken by")], ["Suggested to", links("is suggested to")], ["Waits for", links("waits for")], ["Waiting to know", task.awaits],
       ["Waited for by", links("is waited for by")], ["Came from", links("arose from")], ["Follows", links("follows")], ["Enough so far for", task.enough_for], ["Worded before as", task.worded_before]]),
     h("h3", {}, "What it rests on"),
-    list(task.rests_on, row => h("div", {}, row.says ? link(row.says, row.ref) : h("span", {}, row.stands === "withdrawn" ? "Something that was withdrawn since" : row.ref),
+    list(task.rests_on, row => h("div", {}, row.says ? link(row.says, row.ref) : h("span", {}, ({ withdrawn: "Something that was withdrawn since", "no longer held": "Something this mind no longer holds" })[row.stands] || row.ref),
       row.now ? h("p", { class: "soft" }, "It now reads: ", link(row.now.says, row.now.ref)) : null, row.note ? h("p", { class: "soft" }, `${row.checked}: ${row.note}`) : null), "Nothing."),
     task.results.length ? [h("h3", {}, "What it produced"), list([...task.results].reverse(), row => h("div", {}, h("p", {}, row.found), h("p", { class: "soft" }, `${row.status} · ${day(row.at)}`)))] : null,
     answers(node),
@@ -238,7 +238,7 @@ function taskParts(node) {
 function happened(history) {
   const steps = rows => [...rows].reverse().map(row => h("li", {}, h("time", {}, [day(row.at), row.by].filter(Boolean).join(" · ")), h("strong", {}, row.what), " ", row.because,
     row.known_by && row.by !== "Abigail" ? h("div", { class: "soft" }, row.known_by) : null));
-  const events = history.filter(row => !row.what.startsWith("relationship ")), hidden = history.length - events.length, line = h("ol", { class: "steps" }, steps(events));
+  const events = history.filter(row => !/^(relationship|revision|instance|reference) /.test(row.what)), hidden = history.length - events.length, line = h("ol", { class: "steps" }, steps(events));
   const all = h("button", { class: "link", type: "button", onclick: () => { put(line, steps(history)); all.remove(); } }, `Show ${hidden} more steps, where links were made or ended`);
   return [h("h3", {}, "What has happened"), line, hidden ? all : null];
 }

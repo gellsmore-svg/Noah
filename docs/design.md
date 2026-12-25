@@ -9,7 +9,7 @@ stale. `src/noah/provider.py` is the pipe, `src/noah/server.py` is what the brow
 
 ## Showing another component
 
-A provider is a program that reads a JSON object a line, `{"id": 1, "op": "look", "ref": "owner:kind:identifier@revision"}`, and
+A provider is a program that reads a JSON object a line, `{"id": 1, "op": "look", "ref": "owner:instance/kind/identifier@revision"}`, and
 writes `{"id": 1, "ok": true, "result": {...}}` or `{"id": 1, "ok": false, "error": "why"}`. Add it with `--provider COMMAND`.
 
 | `op` | Result |
@@ -18,7 +18,7 @@ writes `{"id": 1, "ok": true, "result": {...}}` or `{"id": 1, "ok": false, "erro
 | `look` (`ref`) | `ref`, `title`, `current`, `about`, `links` (`type`, `to`, `title`, `standing`, `basis`) and `more` |
 | `around` (`ref`, `depth`, `limit`) | `things`, each with the `path` to it, and `complete` |
 
-References use Jethro's form, so a reference in one component's links opens in the component that owns it. When no provider
+References use the contract the suite shares, `keturah.reference.v1`, so a reference in one component's links opens in the component that owns it. When no provider
 answers for an owner, Noah shows the reference and says that nothing connected can show it. It does not guess.
 
 The first provider is the mind, and also answers `understanding`, `work`, `answer` and `correct`.

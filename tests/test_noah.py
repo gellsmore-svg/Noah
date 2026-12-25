@@ -52,10 +52,10 @@ def ask(providers):
 
 
 def test_a_reference_goes_to_its_owner(providers):
-    assert providers.ask("look", {"ref": "library:book:b1"})["by"] == "library"
-    assert providers.ask("look", {"ref": "abigail:memory:m/u-1"})["by"] == "abigail"
+    assert providers.ask("look", {"ref": "library/book/b1"})["by"] == "library"
+    assert providers.ask("look", {"ref": "abigail:m/memory/u-1"})["by"] == "abigail"
     assert providers.ask("look", {"ref": "u-1"})["by"] == "abigail"  # a bare key belongs to the mind
-    assert "held_elsewhere" in providers.ask("look", {"ref": "elsewhere:thing:t1"})["about"]
+    assert "held_elsewhere" in providers.ask("look", {"ref": "elsewhere/thing/t1"})["about"]
 
 
 def test_a_provider_that_stops_is_said_and_started_again_and_nothing_is_sent_twice(providers):
