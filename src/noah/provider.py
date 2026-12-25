@@ -152,7 +152,7 @@ class Providers:
                 raise Refused(
                     f"{ref} does not say which {named[1]} it belongs to, and {len(found)} are open here. Use the full reference.")
             raise Refused(
-                f"More than one program here answers for {named[1]}:{named[2]}, and Noah cannot tell which is right. Open just one.")
+                f"More than one program here answers for {named[1]}:{named[2]}, and Noah cannot tell which is right. Open one.")
         return found[0] if found else None
 
     def ask(self, operation: str, arguments: dict) -> dict:
