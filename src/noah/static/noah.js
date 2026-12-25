@@ -60,7 +60,7 @@ async function showMind() {
       h("div", {},
         section("How understanding has changed", null, list(found.changes, row => item(row.ref,
           row.what === "withdrawn" ? `Withdrawn: ${row.was.says}` : row.says,
-          row.what === "withdrawn" ? null : h("span", { class: "was" }, row.was.says),
+          row.what === "withdrawn" ? null : h("span", { class: "was" }, h("b", {}, "Before: "), row.was.says),
           meta(day(row.at), row.by, row.bears_on ? `${row.bears_on} other ${row.bears_on === 1 ? "memory rests" : "memories rest"} on it` : "nothing else rests on it",
             row.bears_on_is_complete ? "" : "more may")), "Nothing that was held has changed yet.")),
         section("What the work is for", found.intents.length, list(found.intents, row => item(row.ref, row.says,
@@ -228,12 +228,19 @@ function taskParts(node) {
     h("h3", {}, "What it rests on"),
     list(task.rests_on, row => h("div", {}, row.says ? link(row.says, row.ref) : h("span", {}, row.stands === "withdrawn" ? "Something that was withdrawn since" : row.ref),
       row.now ? h("p", { class: "soft" }, "It now reads: ", link(row.now.says, row.now.ref)) : null, row.note ? h("p", { class: "soft" }, `${row.checked}: ${row.note}`) : null), "Nothing."),
-    task.results.length ? [h("h3", {}, "What it produced"), list(task.results, row => h("div", {}, h("p", {}, row.found), h("p", { class: "soft" }, `${row.status} · ${day(row.at)}`)))] : null,
+    task.results.length ? [h("h3", {}, "What it produced"), list([...task.results].reverse(), row => h("div", {}, h("p", {}, row.found), h("p", { class: "soft" }, `${row.status} · ${day(row.at)}`)))] : null,
     answers(node),
-    h("h3", {}, "What has happened"),
-    h("ol", { class: "steps" }, [...task.history].reverse().map(row => h("li", {}, h("time", {}, [day(row.at), row.by].filter(Boolean).join(" · ")), h("strong", {}, row.what), " ", row.because,
-      row.known_by && row.by !== "Abigail" ? h("div", { class: "soft" }, row.known_by) : null))),
+    happened(task.history),
   ];
+}
+
+// Jethro also writes down each link it makes or ends. Those are kept back until they are asked for, so that the events can be read.
+function happened(history) {
+  const steps = rows => [...rows].reverse().map(row => h("li", {}, h("time", {}, [day(row.at), row.by].filter(Boolean).join(" · ")), h("strong", {}, row.what), " ", row.because,
+    row.known_by && row.by !== "Abigail" ? h("div", { class: "soft" }, row.known_by) : null));
+  const events = history.filter(row => !row.what.startsWith("relationship ")), hidden = history.length - events.length, line = h("ol", { class: "steps" }, steps(events));
+  const all = h("button", { class: "link", type: "button", onclick: () => { put(line, steps(history)); all.remove(); } }, `Show ${hidden} more steps, where links were made or ended`);
+  return [h("h3", {}, "What has happened"), line, hidden ? all : null];
 }
 
 const ANSWERS = { accept: ["I’ll take it on", "What you will do, in your words"], decline: ["No", "Why not"], later: ["Not now", "Why, or until when"], begin: ["I’ve started", "What you have begun"],
