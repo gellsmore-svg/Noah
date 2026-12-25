@@ -23,6 +23,7 @@ def server(tmp_path):
     copy = shutil.copytree(MIND, tmp_path / "mind")
     providers = Providers([Provider(abigail(str(copy)))])
     server = Server(providers)
+    server.home = copy
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -42,8 +43,17 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
         page.on("pageerror", lambda error: wrong.append(str(error)))
         page.on("console", lambda said: wrong.append(said.text) if said.type == "error" else None)
         page.goto(server.address)
+        page.get_by_role("heading", name="The mind “mind”").wait_for()
+        assert "key=" not in page.url and page.locator("#whose strong").inner_text() == "mind"
+        assert page.locator(".parts li").count() >= 6
+        page.locator("main").get_by_role("button", name=asked["what"]).first.wait_for()
+        page.get_by_role("button", name="Something to report").click()
+        page.locator("aside select").select_option("bad-suggestion")
+        page.locator("aside textarea").fill("It came too early.")
+        page.get_by_role("button", name="Note it").click()
+        page.locator("aside h2", has_text="Noted").wait_for()
+        page.get_by_role("link", name="The mind", exact=True).click()
         page.get_by_role("heading", name="How understanding has changed").wait_for()
-        assert "key=" not in page.url
 
         page.get_by_role("link", name="Work").click()
         page.locator("main").get_by_role("button", name=asked["what"]).click()
@@ -71,5 +81,6 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
         page.locator("aside h2", has_text="This was put right in the browser.").wait_for()
         assert not wrong
         browser.close()
+    assert "It came too early." in (server.home / "reports.jsonl").read_text()
     change = ask("understanding", {})["changes"][0]
     assert change["says"] == "This was put right in the browser." and change["by"] == "by hand"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qsl, urlsplit
@@ -17,7 +18,8 @@ from noah.provider import ACTS, Providers, Refused, Unreachable
 
 READS = {"understanding": {"about": str, "limit": int}, "work": {}, "look": {"ref": str, "limit": int},
          "around": {"ref": str, "depth": int, "limit": int}}
-WRITES = {"answer": {"task", "answer", "words"}, "correct": {"ref", "words"}}
+WRITES = {"answer": {"task", "answer", "words"}, "correct": {"ref", "words"}, "report": {"kind", "words", "ref"}}
+MAY_BE_EMPTY = {("report", "ref")}  # a report need not be about one thing
 PAGES = {"/": ("index.html", "text/html"), "/noah.js": ("noah.js", "text/javascript"), "/noah.css": ("noah.css", "text/css")}
 LARGEST = 20000
 assert set(WRITES) == set(ACTS)
@@ -96,7 +98,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             arguments = None
         if not isinstance(arguments, dict) or set(arguments) != WRITES[operation] or not all(
-                isinstance(value, str) and value.strip() for value in arguments.values()):
+                isinstance(value, str) and (value.strip() or (operation, name) in MAY_BE_EMPTY)
+                for name, value in arguments.items()):
             return self._say(400, {"error": f"{operation} needs {', '.join(sorted(WRITES[operation]))}, each as words."})
         return self._ask(lambda: self.server.providers.ask(operation, arguments))
 
@@ -113,6 +116,7 @@ class Server(ThreadingHTTPServer):
     """Noah on one port of this machine."""
 
     daemon_threads = True
+    allow_reuse_address = sys.platform != "win32"  # on Windows it would let two programs share one port
 
     def __init__(self, providers: Providers, port: int = 0):
         super().__init__(("127.0.0.1", port), Handler)
