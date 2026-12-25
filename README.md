@@ -12,6 +12,8 @@ records themselves:
 Noah keeps nothing. Memories belong to Abigail and tasks to Jethro. Noah asks them each time you look, and what you answer or
 put right goes to them in your words. Everything Noah shows can also be reached with the `abigail` command.
 
+![Following what one estimate rests on, and what came of it](docs/pictures/noah-relations.png)
+
 ## Start
 
 Install Noah in the environment where Abigail is installed, and open it:
