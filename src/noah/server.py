@@ -20,8 +20,9 @@ READS = {"understanding": {"about": str, "limit": int}, "work": {}, "look": {"re
          "around": {"ref": str, "depth": int, "limit": int},
          "exchange": {}, "brief": {"about": str, "to": str, "changes": str}}
 WRITES = {"answer": {"task", "answer", "words"}, "correct": {"ref", "words"}, "report": {"kind", "words", "ref"},
-          "take_in": set(), "send": {"about", "digest", "to", "changes"}}
-MAY_BE_EMPTY = {("report", "ref"), ("send", "to"), ("send", "changes")}  # a report need not be about one thing
+          "take_in": set(), "send": {"about", "digest", "to", "changes"}, "steer": {"action", "state"}, "arrange": {"settings"}}
+# A report need not be about one thing.
+MAY_BE_EMPTY = {("report", "ref"), ("send", "to"), ("send", "changes"), ("steer", "state")}
 PAGES = {"/": ("index.html", "text/html"), "/noah.js": ("noah.js", "text/javascript"), "/noah.css": ("noah.css", "text/css")}
 LARGEST = 20000
 assert set(WRITES) == set(ACTS)

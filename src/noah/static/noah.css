@@ -16,7 +16,7 @@ body {
 }
 header { grid-area: head; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 2rem; padding: .8rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--sheet); }
 h1 { font-size: 1.15rem; margin: 0; }
-nav { display: flex; gap: .25rem; }
+nav { display: flex; flex-wrap: wrap; gap: .25rem; }
 nav a { padding: .3rem .8rem; border-radius: 6px; color: var(--soft); text-decoration: none; }
 nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 #whose strong { color: var(--ink); }
@@ -88,3 +88,8 @@ select { font: inherit; color: inherit; width: 100%; background: var(--ground); 
   .relations svg { display: none; }
   .middle { order: -1; }
 }
+form.sheet { max-width: 48rem; }
+label.row { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(8rem, 20rem) 1fr; gap: .2rem .8rem; align-items: center; margin: .45rem 0; }
+select { font: inherit; color: inherit; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; width: 100%; }
+.said { white-space: pre-wrap; }
+@media (max-width: 44rem) { label.row { grid-template-columns: 1fr; } }

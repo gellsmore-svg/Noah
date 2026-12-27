@@ -153,6 +153,47 @@ async function showWork() {
 
 // --- conversations held elsewhere --------------------------------------------------------
 
+const HOSTS = { claude: "Claude Code", codex: "Codex" };
+
+// What goes by itself. It is shown and steered here, and none of it waits for this page to be open.
+function byItself(found) {
+  const it = found.automatic, set = it.settings, folder = found.exchanges.length;
+  if (!folder) return null;
+  const act = (text, action, given = "", main = false) => h("button", { type: "button", class: main && "main", onclick: async event => {
+    event.target.disabled = true;
+    try { await ask("steer", null, { action, state: given }); await draw(); } catch (error) { await draw(); say(error.message); } } }, text);
+  const now = !set.on ? "Off. What arrives waits until you have it taken in." : set.paused ? "Paused. What arrives stays where it is." : it.busy ? "Abigail is taking a conversation in now."
+    : it.running ? "Waiting for something to arrive. This uses no AI." : "Turned on, and not running.";
+  const pick = (name, rows, chosen) => h("select", { name }, rows.map(([value, text]) => h("option", { value, selected: value === chosen }, text)));
+  const row = (text, field, note) => h("label", { class: "row" }, h("span", {}, text), field, note ? h("span", { class: "soft" }, note) : null);
+  const hosts = Object.entries(HOSTS), number = (name, value, least) => h("input", { type: "number", name, min: least, value: value ?? "" });
+  const form = h("form", { class: "sheet", onsubmit: async event => {
+    event.preventDefault();
+    const given = new FormData(form), count = name => given.get(name) === "" ? null : Number(given.get(name));
+    const settings = { host: given.get("host"), fallback: given.get("fallback") ? [given.get("fallback")] : [], answer: given.get("answer") !== "none",
+      sessions_a_day: count("sessions_a_day"), minutes: count("minutes"), own_work_a_day: count("own_work_a_day"), tokens_a_day: count("tokens_a_day") };
+    if (settings.answer) settings.returns = given.get("answer");
+    try { await ask("arrange", null, { settings: JSON.stringify(settings) }); await draw(); say("Kept."); } catch (error) { say(error.message); } } },
+    row("Done with", pick("host", hosts, set.host), "With your own sign-in there."),
+    row("If that cannot be used", pick("fallback", [["", "wait for it"], ...hosts.map(([key, text]) => [key, `use ${text}`])], set.fallback[0] || "")),
+    row("An answer holds", pick("answer", [["exchanged", "what went through this folder"], ["related", "that, and what is tied to it"], ["none", "nothing: send no answer"]], set.answer ? set.returns : "none"),
+      "What may not leave this mind is left out in every case, with all that rests on it."),
+    row("Sessions a day, at most", number("sessions_a_day", set.sessions_a_day, 1)), row("Minutes for one session", number("minutes", set.minutes, 1)),
+    row("Tokens a day, at most", number("tokens_a_day", set.tokens_a_day, 1000), "Empty for no such limit."),
+    row("Sessions a day for Abigail’s own tasks", number("own_work_a_day", set.own_work_a_day, 0), "For tasks she took on because of a conversation. 0 for none."),
+    h("div", { class: "answers" }, h("button", { type: "submit" }, "Keep these")));
+  return h("section", {}, h("h2", {}, "By itself"), h("p", {}, tag(set.on && it.running && !set.paused ? "on" : set.paused && set.on ? "paused" : set.on ? "not running" : "off", !(it.running && !set.paused)), now),
+    it.attention.map(text => h("p", { class: "warn" }, text)), it.problems.map(text => h("p", { class: "warn" }, text)),
+    h("div", { class: "answers" }, it.running ? [set.paused ? act("Go on", "resume", "", true) : act("Pause", "pause"), act("Stop", "stop")] : set.host ? act("Start", "start", "", true) : null,
+      it.attention.length || Object.keys(it.hosts).length ? act("Try again", "retry") : null, set.on ? act(it.at_login ? "Do not start when I sign in" : "Start when I sign in", "at-login", it.at_login ? "off" : "on") : null),
+    set.on ? h("p", { class: "soft" }, `With ${HOSTS[set.host]}. In the last day: ${it.last_day.sessions} of at most ${set.sessions_a_day} sessions, ${it.last_day.tokens.toLocaleString()} tokens.`) : null,
+    h("details", { open: !set.host }, h("summary", {}, "How it is set"), form),
+    it.sessions.length ? h("details", {}, h("summary", {}, "What the last sessions did"), list(it.sessions.slice(0, 10), one => h("div", {}, h("strong", {}, one.about), " ",
+      h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
+      one.outcome !== "done" ? h("p", { class: "soft" }, one.outcome) : null, one.detail ? h("p", { class: "soft" }, `Its own words: ${one.detail}`) : null,
+      one.said ? h("p", { class: "said" }, one.said.replaceAll("**", "")) : null), "")) : null);
+}
+
 const STATE_OF_FILE = { new: "new", imported: "imported", here: "here already", older: "an older revision", waiting: "still arriving", refused: "refused" };
 
 async function showExchange() {
@@ -162,14 +203,18 @@ async function showExchange() {
     h("p", { class: "soft" }, "‘abigail exchange connect FOLDER’ connects one. It may be a folder that Google Drive or OneDrive keeps in step.")];
   const fresh = found.exchanges.flatMap(row => row.files).filter(row => row.state === "new").length;
   const take = h("button", { class: "main", type: "button", onclick: async () => {
-    try { const done = await ask("take_in", null, {}); await draw(); say([done.imported ? `${done.imported} imported. Abigail has not taken them in yet: run ‘abigail exchange process’, or ask her in a session.` : "Nothing new.", ...done.problems].join(" ")); }
+    try { const done = await ask("take_in", null, {}); await draw(); say([done.imported ? `${done.imported} imported. ${found.automatic.running ? "Abigail takes them in by herself." : "Abigail has not taken them in yet: press Start, or ask her in a session."}` : "Nothing new.", ...done.problems].join(" ")); }
     catch (error) { say(error.message); } } }, fresh ? `Import ${fresh} new` : "Look again");
   const conversation = row => h("details", { open: row.status !== "processed" }, h("summary", {}, h("strong", {}, row.title || row.id), " ",
       h("span", { class: "meta" }, tag(row.status === "processed" ? "taken in" : "waits for Abigail", row.status !== "processed"), [row.platform, `${row.contributions} contributions`, `revision ${row.revision}`, day(row.imported_at)].join(" · "))),
     row.may_leave === false ? h("p", { class: "soft" }, "What comes of it does not leave this mind.") : null, row.notes.map(text => h("p", { class: "soft" }, text)),
     row.memories?.length ? [h("h3", {}, "What Abigail made of it"), list(row.memories, memory => item(memory.ref, memory.says, meta(memory.kind, memory.from)), "")] : row.status === "processed" ? h("p", { class: "none" }, "Abigail kept nothing from it.") : null,
-    row.tasks?.length ? [h("h3", {}, "Work that rests on it"), list(row.tasks, task => item(task.ref, task.says), "")] : null);
+    row.processing ? h("p", { class: "soft" }, [row.processing.state, row.processing.why].filter(Boolean).join(": ")) : null,
+    row.tasks?.length ? [h("h3", {}, "Work that rests on it"), list(row.tasks, task => item(task.ref, task.says), "")] : null,
+    row.answer ? h("details", {}, h("summary", {}, row.answer.something ? "What was answered" : "It was acknowledged. There was nothing new to say", " ", meta(day(row.answer.at), row.answer.published ? "" : "still to be written to the Outbox")),
+      row.answer.left_out.may_not_leave ? h("p", { class: "soft" }, `${row.answer.left_out.may_not_leave} that bear on it were left out, because they may not go there.`) : null, h("pre", { class: "letter" }, row.answer.text)) : null);
   return [
+    byItself(found),
     found.exchanges.map(row => h("section", {}, h("h2", {}, `The folder “${row.exchange}”`), h("p", { class: "soft" }, row.folder), row.problems.map(text => h("p", { class: "warn" }, text)),
       list(row.files.filter(file => !["here", "older"].includes(file.state)), file => h("div", {}, h("span", {}, file.title || file.file, " "), tag(STATE_OF_FILE[file.state], file.state === "refused"),
         [...(file.problems || []), file.why].filter(Boolean).map(text => h("p", { class: "soft" }, text))), "Nothing new is in the Inbox."))),
@@ -177,7 +222,7 @@ async function showExchange() {
     h("div", { class: "columns" },
       section("Conversations", found.conversations.length, list(found.conversations.slice(0, 40), conversation, "None has arrived yet.")),
       h("div", {}, found.exchanges.length ? brief(found.exchanges.map(row => row.exchange)) : null,
-        section("Briefings that were sent", found.briefings.length, list(found.briefings.slice(0, 20), row => h("div", {}, h("span", {}, row.about), " ", meta(day(row.at), `to ${row.to}`, row.published ? "" : "still to be written to the Outbox")), "None.")))),
+        section("Briefings and answers that were sent", found.briefings.length, list(found.briefings.slice(0, 20), row => h("div", {}, h("span", {}, row.about), " ", meta(day(row.at), `to ${row.to}`, row.published ? "" : "still to be written to the Outbox")), "None.")))),
   ];
 }
 
