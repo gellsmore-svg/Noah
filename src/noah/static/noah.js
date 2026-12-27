@@ -176,7 +176,7 @@ function byItself(found) {
     try { await ask("arrange", null, { settings: JSON.stringify(settings) }); await draw(); say("Kept."); } catch (error) { say(error.message); } } },
     row("Done with", pick("host", hosts, set.host), "With your own sign-in there."),
     row("If that cannot be used", pick("fallback", [["", "wait for it"], ...hosts.map(([key, text]) => [key, `use ${text}`])], set.fallback[0] || "")),
-    row("An answer holds", pick("answer", [["exchanged", "what was exchanged through this folder"], ["related", "that, and what is directly tied to it"], ["none", "nothing: send no answer"]], set.answer ? set.returns : "none"),
+    row("An answer holds", pick("answer", [["exchanged", "what went through this folder"], ["related", "that, and what is tied to it"], ["none", "nothing: send no answer"]], set.answer ? set.returns : "none"),
       "What may not leave this mind is left out in every case, with all that rests on it."),
     row("Sessions a day, at most", number("sessions_a_day", set.sessions_a_day, 1)), row("Minutes for one session", number("minutes", set.minutes, 1)),
     row("Tokens a day, at most", number("tokens_a_day", set.tokens_a_day, 1000), "Empty for no such limit."),
@@ -191,7 +191,7 @@ function byItself(found) {
     it.sessions.length ? h("details", {}, h("summary", {}, "What the last sessions did"), list(it.sessions.slice(0, 10), one => h("div", {}, h("strong", {}, one.about), " ",
       h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
       one.outcome !== "done" ? h("p", { class: "soft" }, one.outcome) : null, one.detail ? h("p", { class: "soft" }, `Its own words: ${one.detail}`) : null,
-      one.said ? h("p", { class: "said" }, one.said) : null), "")) : null);
+      one.said ? h("p", { class: "said" }, one.said.replaceAll("**", "")) : null), "")) : null);
 }
 
 const STATE_OF_FILE = { new: "new", imported: "imported", here: "here already", older: "an older revision", waiting: "still arriving", refused: "refused" };

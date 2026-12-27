@@ -11,7 +11,8 @@ records themselves:
 - **Relations**: one thing at a time, with what it comes from and what comes of it. Follow a relation, hide the kinds you do not
   need, and go back along the way you came.
 - **Exchange**: the conversations that came from other assistants and what Abigail made of each, what waits in the folder, and
-  briefings. You read a briefing before it leaves, and exactly what you read is what is sent.
+  briefings. You read a briefing before it leaves, and exactly what you read is what is sent. If the exchange goes by itself, this is
+  where you see how it stands, what it answered and what needs you, and where you start, pause, stop and arrange it. It goes on when Noah is closed.
 
 Noah keeps nothing. Memories belong to Abigail and tasks to Jethro. Noah asks them each time you look, and what you answer or
 put right goes to them in your words. Everything Noah shows can also be reached with the `abigail` command.
