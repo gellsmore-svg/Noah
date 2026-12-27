@@ -1,7 +1,10 @@
 # Noah
 
-Noah is a window on a [Digital Mind](https://github.com/gellsmore-svg/Abigail). It opens in your browser and shows, from the
-records themselves:
+Noah is a window on a [Digital Mind](https://github.com/gellsmore-svg/Abigail). It opens in your browser and presents the mind's records, rather than keeping a second copy of them.
+
+**[Download the Digital Mind package](https://github.com/gellsmore-svg/Noah/releases)** for Windows, Linux or WSL. The package includes Noah, Abigail and their suppliers. See the chosen release's notes for supported capabilities, installation and upgrade instructions. The [Noa](https://github.com/gellsmore-svg/Noa/tree/main/distribution) repository builds it.
+
+Noah provides:
 
 - **Overview**: which mind is open, whether its parts are there, and at a glance what it understands and attends to, what is
   suggested to you, what you have undertaken, what waits for evidence, and what changed lately.
