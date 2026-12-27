@@ -18,7 +18,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ACTS = ("answer", "correct", "report")
+ACTS = ("answer", "correct", "report", "take_in", "send")
 # keturah.reference.v1: owner[:instance]/kind/identifier[@revision]
 REFERENCE = re.compile(r"([a-z][a-z0-9._-]{0,39})(?::([A-Za-z0-9._-]{1,100}))?/([a-z][a-z0-9._-]{0,39})/.")
 AGAIN = 15  # seconds before a provider that could not be reached is tried again only to see whether it is back

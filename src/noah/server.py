@@ -17,9 +17,11 @@ from urllib.parse import parse_qsl, urlsplit
 from noah.provider import ACTS, Providers, Refused, Unreachable
 
 READS = {"understanding": {"about": str, "limit": int}, "work": {}, "look": {"ref": str, "limit": int},
-         "around": {"ref": str, "depth": int, "limit": int}}
-WRITES = {"answer": {"task", "answer", "words"}, "correct": {"ref", "words"}, "report": {"kind", "words", "ref"}}
-MAY_BE_EMPTY = {("report", "ref")}  # a report need not be about one thing
+         "around": {"ref": str, "depth": int, "limit": int},
+         "exchange": {}, "brief": {"about": str, "to": str, "changes": str}}
+WRITES = {"answer": {"task", "answer", "words"}, "correct": {"ref", "words"}, "report": {"kind", "words", "ref"},
+          "take_in": set(), "send": {"about", "digest", "to", "changes"}}
+MAY_BE_EMPTY = {("report", "ref"), ("send", "to"), ("send", "changes")}  # a report need not be about one thing
 PAGES = {"/": ("index.html", "text/html"), "/noah.js": ("noah.js", "text/javascript"), "/noah.css": ("noah.css", "text/css")}
 LARGEST = 20000
 assert set(WRITES) == set(ACTS)

@@ -151,6 +151,55 @@ async function showWork() {
   ];
 }
 
+// --- conversations held elsewhere --------------------------------------------------------
+
+const STATE_OF_FILE = { new: "new", imported: "imported", here: "here already", older: "an older revision", waiting: "still arriving", refused: "refused" };
+
+async function showExchange() {
+  let found;
+  try { found = await ask("exchange"); } catch (error) { return [h("p", {}, `This cannot be shown: ${error.message}`)]; }
+  if (!found.exchanges.length && !found.conversations.length) return [h("p", {}, "No folder is connected to this mind, so no conversation held elsewhere can reach it."),
+    h("p", { class: "soft" }, "‘abigail exchange connect FOLDER’ connects one. It may be a folder that Google Drive or OneDrive keeps in step.")];
+  const fresh = found.exchanges.flatMap(row => row.files).filter(row => row.state === "new").length;
+  const take = h("button", { class: "main", type: "button", onclick: async () => {
+    try { const done = await ask("take_in", null, {}); await draw(); say([done.imported ? `${done.imported} imported. Abigail has not taken them in yet: run ‘abigail exchange process’, or ask her in a session.` : "Nothing new.", ...done.problems].join(" ")); }
+    catch (error) { say(error.message); } } }, fresh ? `Import ${fresh} new` : "Look again");
+  const conversation = row => h("details", { open: row.status !== "processed" }, h("summary", {}, h("strong", {}, row.title || row.id), " ",
+      h("span", { class: "meta" }, tag(row.status === "processed" ? "taken in" : "waits for Abigail", row.status !== "processed"), [row.platform, `${row.contributions} contributions`, `revision ${row.revision}`, day(row.imported_at)].join(" · "))),
+    row.may_leave === false ? h("p", { class: "soft" }, "What comes of it does not leave this mind.") : null, row.notes.map(text => h("p", { class: "soft" }, text)),
+    row.memories?.length ? [h("h3", {}, "What Abigail made of it"), list(row.memories, memory => item(memory.ref, memory.says, meta(memory.kind, memory.from)), "")] : row.status === "processed" ? h("p", { class: "none" }, "Abigail kept nothing from it.") : null,
+    row.tasks?.length ? [h("h3", {}, "Work that rests on it"), list(row.tasks, task => item(task.ref, task.says), "")] : null);
+  return [
+    found.exchanges.map(row => h("section", {}, h("h2", {}, `The folder “${row.exchange}”`), h("p", { class: "soft" }, row.folder), row.problems.map(text => h("p", { class: "warn" }, text)),
+      list(row.files.filter(file => !["here", "older"].includes(file.state)), file => h("div", {}, h("span", {}, file.title || file.file, " "), tag(STATE_OF_FILE[file.state], file.state === "refused"),
+        [...(file.problems || []), file.why].filter(Boolean).map(text => h("p", { class: "soft" }, text))), "Nothing new is in the Inbox."))),
+    found.exchanges.length ? h("div", { class: "answers" }, take) : null,
+    h("div", { class: "columns" },
+      section("Conversations", found.conversations.length, list(found.conversations.slice(0, 40), conversation, "None has arrived yet.")),
+      h("div", {}, found.exchanges.length ? brief(found.exchanges.map(row => row.exchange)) : null,
+        section("Briefings that were sent", found.briefings.length, list(found.briefings.slice(0, 20), row => h("div", {}, h("span", {}, row.about), " ", meta(day(row.at), `to ${row.to}`, row.published ? "" : "still to be written to the Outbox")), "None.")))),
+  ];
+}
+
+function brief(names) {
+  const about = h("input", { type: "search", name: "subject", "aria-label": "The subject of the briefing", placeholder: "What is it to be about?" }), only = h("input", { type: "checkbox" });
+  const to = names.length > 1 ? h("select", { "aria-label": "To which folder" }, names.map(name => h("option", { value: name }, name))) : { value: "" }, place = h("div", { "aria-live": "polite" });
+  const look = async event => {
+    event.preventDefault();
+    const asked = { about: about.value.trim(), to: to.value, changes: only.checked ? "yes" : "" };
+    if (!asked.about) return;
+    try {
+      const shown = await ask("brief", asked), kept = shown.left_out.may_not_leave;
+      if (shown.nothing_changed) return put(place, h("p", {}, "Nothing has changed since the last briefing about this."));
+      put(place, h("p", {}, h("strong", {}, "This is what would leave."), " Read it first.", kept ? ` ${kept} more bear on it and stay, because they may not leave.` : ""), h("pre", { class: "letter" }, shown.text),
+        h("button", { class: "main", type: "button", onclick: async () => {
+          try { const sent = await ask("send", null, { ...asked, digest: shown.digest }); await draw(); say(sent.problems?.length ? sent.problems.join(" ") : `Sent. It is in ${sent.file}`); } catch (error) { put(place, h("p", {}, error.message)); } } }, "Send it"));
+    } catch (error) { put(place, h("p", {}, error.message)); }
+  };
+  return section("Brief another assistant", null, h("p", { class: "soft" }, "One subject at a time. You see it before anything leaves."),
+    h("form", { class: "ask", onsubmit: look }, about, to.tagName ? to : null, h("button", {}, "Show it")), h("label", { class: "soft" }, only, " Only what changed since the last one about exactly this"), place);
+}
+
 // --- relations ------------------------------------------------------------------------
 
 // Link names read from the thing in the middle outwards. These lead to what it comes from. The rest lead to what comes of it.
@@ -316,6 +365,7 @@ function memoryParts(node) {
   const about = node.about, place = h("div"), latest = node.revisions[0];
   return [
     facts([["Kind", about.kind], ["From", about.attribution === "self" ? "Abigail’s own conclusion" : about.attribution || "someone unnamed"], ["In their words", about.quote && `“${about.quote}”`],
+      ["Heard in", (about.heard_in || []).map(row => `a conversation in ${row.platform} (${row.id}${row.contribution ? `, contribution ${row.contribution}` : ""})`).join("; ")],
       ["Applies", about.context], ["Useful when", about.useful_when], ["Why it was kept", Object.entries(about.pertinence || {}).map(([name, text]) => `${name}: ${text}`)]]),
     ["rests on", "is relied on by", "gives grounds for", "contradicts", "answers", "supports", "refines"].map(kind => {
       const rows = node.links.filter(row => row.type === kind);
@@ -344,7 +394,7 @@ async function draw() {
   const turn = ++drawing, [, place = "overview", rest] = location.hash.match(/^#\/(\w+)(?:\/(.+))?$/) || [];
   document.querySelectorAll("header nav a").forEach(node => node.hash === `#/${place}` ? node.setAttribute("aria-current", "page") : node.removeAttribute("aria-current"));
   try {
-    const parts = await (place === "work" ? showWork() : place === "explore" ? showRelations(rest && decodeURIComponent(rest)) : place === "mind" ? showMind() : showOverview());
+    const parts = await (place === "work" ? showWork() : place === "explore" ? showRelations(rest && decodeURIComponent(rest)) : place === "mind" ? showMind() : place === "exchange" ? showExchange() : showOverview());
     if (turn !== drawing) return;
     put(main, parts);
     say(problem(place));
