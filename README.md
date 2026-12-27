@@ -3,11 +3,15 @@
 Noah is a window on a [Digital Mind](https://github.com/gellsmore-svg/Abigail). It opens in your browser and shows, from the
 records themselves:
 
+- **Overview**: which mind is open, whether its parts are there, and at a glance what it understands and attends to, what is
+  suggested to you, what you have undertaken, what waits for evidence, and what changed lately.
 - **The mind**: what is understood, what is not settled, how understanding has changed, and what the work is for.
 - **Work**: what Abigail suggests to you, what you have undertaken, what Abigail does, and what is done together. You can see
   what is waiting, what has a result to be judged, and what needs to be looked at again, and why.
 - **Relations**: one thing at a time, with what it comes from and what comes of it. Follow a relation, hide the kinds you do not
   need, and go back along the way you came.
+- **Exchange**: the conversations that came from other assistants and what Abigail made of each, what waits in the folder, and
+  briefings. You read a briefing before it leaves, and exactly what you read is what is sent.
 
 Noah keeps nothing. Memories belong to Abigail and tasks to Jethro. Noah asks them each time you look, and what you answer or
 put right goes to them in your words. Everything Noah shows can also be reached with the `abigail` command.
@@ -16,15 +20,18 @@ put right goes to them in your words. Everything Noah shows can also be reached 
 
 ## Start
 
-Install Noah in the environment where Abigail is installed, and open it:
+Noah comes with the Digital Mind distribution, together with Abigail. Once that is installed:
 
 ```bash
-~/.abigail/venv/bin/pip install "git+https://github.com/gellsmore-svg/Noah.git"
-~/.abigail/venv/bin/noah
+noah
+noah --mind work
 ```
 
-It prints an address, opens it in your browser, and runs until you press Ctrl-C. `--mind DIR` opens another mind, `--port 0`
-takes any free port, and `--no-browser` only prints the address.
+It prints an address, opens it in your browser, and runs until you press Ctrl-C. Two can be open at once, one for each mind.
+`--no-browser` only prints the address. To work on Noah itself, install it in the environment where Abigail is installed.
+
+If Abigail did something badly, or well, choose **Something to report**. The report stays on this machine, and changes nothing that
+is remembered. `abigail reports` writes the reports out for you to pass on.
 
 ## What to know
 

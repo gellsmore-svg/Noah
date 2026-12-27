@@ -4,8 +4,10 @@ Set NOAH_MIND to a mind made for this, since the test answers a suggestion and c
 NOAH_BROWSER may name a Chromium. The person in this test is simulated.
 """
 
+import json
 import os
 import shutil
+import subprocess
 import threading
 
 import pytest
@@ -21,8 +23,15 @@ pytestmark = pytest.mark.skipif(not MIND, reason="set NOAH_MIND to a mind made f
 @pytest.fixture
 def server(tmp_path):
     copy = shutil.copytree(MIND, tmp_path / "mind")
+    program = abigail(str(copy))[:-1]
+    subprocess.run([*program, "exchange", "connect", str(tmp_path / "drive")], check=True, capture_output=True)
+    (tmp_path / "drive" / "Inbox" / "talk.json").write_text(json.dumps({
+        "format": "abigail.exchange/1", "kind": "conversation", "id": "talk", "source": {"platform": "Elsewhere"},
+        "conversation": {"title": "<b>not a tag</b>"}, "participants": [{"id": "p", "name": "Rowan", "role": "human"}],
+        "contributions": [{"by": "p", "kind": "excerpt", "text": "It holds."}]}))
     providers = Providers([Provider(abigail(str(copy)))])
     server = Server(providers)
+    server.home = copy
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -42,8 +51,17 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
         page.on("pageerror", lambda error: wrong.append(str(error)))
         page.on("console", lambda said: wrong.append(said.text) if said.type == "error" else None)
         page.goto(server.address)
+        page.get_by_role("heading", name="The mind “mind”").wait_for()
+        assert "key=" not in page.url and page.locator("#whose strong").inner_text() == "mind"
+        assert page.locator(".parts li").count() >= 6
+        page.locator("main").get_by_role("button", name=asked["what"]).first.wait_for()
+        page.get_by_role("button", name="Something to report").click()
+        page.locator("aside select").select_option("bad-suggestion")
+        page.locator("aside textarea").fill("It came too early.")
+        page.get_by_role("button", name="Note it").click()
+        page.locator("aside h2", has_text="Noted").wait_for()
+        page.get_by_role("link", name="The mind", exact=True).click()
         page.get_by_role("heading", name="How understanding has changed").wait_for()
-        assert "key=" not in page.url
 
         page.get_by_role("link", name="Work").click()
         page.locator("main").get_by_role("button", name=asked["what"]).click()
@@ -69,7 +87,20 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
         page.locator("aside textarea").fill("This was put right in the browser.")
         page.get_by_role("button", name="Record it").click()
         page.locator("aside h2", has_text="This was put right in the browser.").wait_for()
+
+        page.get_by_role("link", name="Exchange").click()
+        page.get_by_role("button", name="Import 1 new").click()
+        page.get_by_text("waits for Abigail").wait_for()
+        assert page.locator("main summary", has_text="<b>not a tag</b>").count() == 1 and not page.locator("main b").count()
+        page.get_by_role("searchbox", name="The subject of the briefing").fill("the browser")
+        page.get_by_role("button", name="Show it").click()
+        page.locator(".letter", has_text="This was put right in the browser.").wait_for()
+        assert not list((server.home.parent / "drive" / "Outbox").iterdir())
+        page.get_by_role("button", name="Send it").click()
+        page.get_by_text("Sent. It is in").wait_for()
+        assert len(list((server.home.parent / "drive" / "Outbox").iterdir())) == 2
         assert not wrong
         browser.close()
+    assert "It came too early." in (server.home / "reports.jsonl").read_text()
     change = ask("understanding", {})["changes"][0]
     assert change["says"] == "This was put right in the browser." and change["by"] == "by hand"

@@ -43,6 +43,52 @@ function item(ref, title, ...rest) {
 }
 const meta = (...parts) => h("span", { class: "meta" }, parts.filter(Boolean).join(" · "));
 
+// --- the overview ----------------------------------------------------------------------
+
+const SHOWN = 4;
+const all = (count, place, filter) => count > SHOWN ? h("button", { class: "link", type: "button",
+  onclick: () => { if (filter) state.filter = filter; location.hash = place; } }, `All ${count}`) : null;
+
+// Each part is asked for on its own, so that one that fails does not hide the others.
+async function showOverview() {
+  const [mind, work] = await Promise.all([ask("understanding", { limit: 8 }), ask("work")].map(part => part.catch(error => ({ failed: error.message }))));
+  const hello = state.hello || {}, me = hello.viewer || "you", tasks = (work.tasks || []).filter(task => !task.is.closed);
+  const memory = row => item(row.ref, row.says, meta(row.kind, row.from, day(row.at)));
+  const task = row => item(row.ref, row.what, h("span", { class: "meta" }, tag(row.standing, row.is.to_reconsider), row.in_question_because[0] || row.why[0]));
+  const works = (title, note, rows, filter, none) => section(title, rows.length, h("p", { class: "soft" }, note), list(rows.slice(0, SHOWN), task, none), all(rows.length, "#/work", filter));
+  const lacking = work.failed ? work.failed : work.available ? "" : "This mind keeps no tasks, because Jethro is not here.";
+  const waits = tasks.filter(row => row.is.to_reconsider || row.is.awaiting_assessment || row.is.blocked);
+  const parts = (hello.components || []), lost = parts.filter(row => !row.available);
+  const others = (hello.all || []).slice(1);
+  return [
+    h("section", {}, h("h2", {}, hello.name ? `The mind “${hello.name}”` : "No mind is open"),
+      facts([["May remember", hello.remembers || "Nothing: retention is off"], ["For", hello.viewer], ["State", hello.paused ? "Paused. Nothing new is kept." : hello.unreachable ? "It cannot be reached." : "Open"],
+        ["Not followed yet", hello.not_yet_followed ? `${hello.not_yet_followed} changes have not reached the work yet` : ""],
+        ["Usual wait", hello.speed?.messages ? `${(hello.speed.usual_ms / 1000).toFixed(1)} s before each message, at most ${(hello.speed.slowest_ms / 1000).toFixed(1)} s` : ""],
+        ["Last saved", day(hello.care?.filter(row => row.what === "saved").at(-1)?.at) || (hello.name ? "Never. ‘abigail backup FILE’ saves it." : "")],
+        ["Other minds here", hello.others?.length ? `${hello.others.join(", ")}. Each opens on its own, with ‘noah --mind NAME’.` : ""],
+        ["Identity", hello.mind], ["Version", [hello.version && `Abigail ${hello.version}`, hello.distribution && `distribution ${hello.distribution}`].filter(Boolean).join(", ")]]),
+      parts.length ? h("ul", { class: "parts", "aria-label": "Components" }, parts.map(row => h("li", {}, tag(row.available ? row.name : `${row.name} is missing`, !row.available)))) : null,
+      lost.map(row => h("p", { class: "soft" }, `${row.name}: ${row.why}`)),
+      others.map(row => h("p", { class: "soft" }, row.unreachable ? `${row.command} cannot be reached. ${row.unreachable}` : `Also open: ${row.name || row.command}, for what it holds itself.`))),
+    h("div", { class: "columns" },
+      h("div", {},
+        lacking ? h("p", { class: "none" }, lacking) : [
+          works(`Suggested to ${me}`, "Suggestions, until you take one on.", tasks.filter(row => row.is.suggested_to_viewer), "all", "Nothing is suggested."),
+          works(`Undertaken by ${me}`, "What you said you would do.", tasks.filter(row => row.is.undertaken_by_viewer), "all", "Nothing."),
+          works("Waiting for understanding or evidence", "Work with something to find out, to judge or to look at again.", waits, waits.some(row => row.is.to_reconsider) ? "to_reconsider" : "blocked", "Nothing is waiting."),
+          works("Abigail’s part", "What Abigail has taken on, alone or with others.", tasks.filter(row => row.is.abigails), "all", "Nothing.")]),
+      mind.failed ? h("div", {}, h("p", { class: "none" }, mind.failed)) : h("div", {},
+        section("Changed lately", null, list(mind.changes.slice(0, SHOWN), row => item(row.ref, row.what === "withdrawn" ? `Withdrawn: ${row.was.says}` : row.says,
+          row.what === "withdrawn" ? null : h("span", { class: "was" }, h("b", {}, "Before: "), row.was.says), meta(day(row.at), row.by)), "Nothing that was held has changed yet.")),
+        section("What it attends to", null, h("p", { class: "soft" }, "Open questions and conflicts, and what the work is for."),
+          list([...mind.unsettled.slice(0, SHOWN).map(row => () => memory(row)), ...mind.intents.filter(row => row.open).slice(0, SHOWN).map(row => () => item(row.ref, row.says, meta("a purpose", `${row.open} open`)))],
+            make => make(), "Nothing is open.")),
+        section("Understood lately", null, list(mind.understanding.slice(0, SHOWN), memory, "Nothing has been kept yet. Talk with it first."),
+          h("a", { href: "#/mind" }, "Ask what it understands")))),
+  ];
+}
+
 // --- the mind -------------------------------------------------------------------------
 
 async function showMind() {
@@ -103,6 +149,55 @@ async function showWork() {
       chosen.some(task => !yours(task) && !task.is.abigails) ? h("div", {}, group("Other people’s", "Suggested to or undertaken by someone else.",
         chosen.filter(task => !yours(task) && !task.is.abigails).map(task => ({ ...task, why: [names([...task.undertaken_by, ...task.suggested_to]) + ": " + (task.why[0] || "")] })), "")) : null),
   ];
+}
+
+// --- conversations held elsewhere --------------------------------------------------------
+
+const STATE_OF_FILE = { new: "new", imported: "imported", here: "here already", older: "an older revision", waiting: "still arriving", refused: "refused" };
+
+async function showExchange() {
+  let found;
+  try { found = await ask("exchange"); } catch (error) { return [h("p", {}, `This cannot be shown: ${error.message}`)]; }
+  if (!found.exchanges.length && !found.conversations.length) return [h("p", {}, "No folder is connected to this mind, so no conversation held elsewhere can reach it."),
+    h("p", { class: "soft" }, "‘abigail exchange connect FOLDER’ connects one. It may be a folder that Google Drive or OneDrive keeps in step.")];
+  const fresh = found.exchanges.flatMap(row => row.files).filter(row => row.state === "new").length;
+  const take = h("button", { class: "main", type: "button", onclick: async () => {
+    try { const done = await ask("take_in", null, {}); await draw(); say([done.imported ? `${done.imported} imported. Abigail has not taken them in yet: run ‘abigail exchange process’, or ask her in a session.` : "Nothing new.", ...done.problems].join(" ")); }
+    catch (error) { say(error.message); } } }, fresh ? `Import ${fresh} new` : "Look again");
+  const conversation = row => h("details", { open: row.status !== "processed" }, h("summary", {}, h("strong", {}, row.title || row.id), " ",
+      h("span", { class: "meta" }, tag(row.status === "processed" ? "taken in" : "waits for Abigail", row.status !== "processed"), [row.platform, `${row.contributions} contributions`, `revision ${row.revision}`, day(row.imported_at)].join(" · "))),
+    row.may_leave === false ? h("p", { class: "soft" }, "What comes of it does not leave this mind.") : null, row.notes.map(text => h("p", { class: "soft" }, text)),
+    row.memories?.length ? [h("h3", {}, "What Abigail made of it"), list(row.memories, memory => item(memory.ref, memory.says, meta(memory.kind, memory.from)), "")] : row.status === "processed" ? h("p", { class: "none" }, "Abigail kept nothing from it.") : null,
+    row.tasks?.length ? [h("h3", {}, "Work that rests on it"), list(row.tasks, task => item(task.ref, task.says), "")] : null);
+  return [
+    found.exchanges.map(row => h("section", {}, h("h2", {}, `The folder “${row.exchange}”`), h("p", { class: "soft" }, row.folder), row.problems.map(text => h("p", { class: "warn" }, text)),
+      list(row.files.filter(file => !["here", "older"].includes(file.state)), file => h("div", {}, h("span", {}, file.title || file.file, " "), tag(STATE_OF_FILE[file.state], file.state === "refused"),
+        [...(file.problems || []), file.why].filter(Boolean).map(text => h("p", { class: "soft" }, text))), "Nothing new is in the Inbox."))),
+    found.exchanges.length ? h("div", { class: "answers" }, take) : null,
+    h("div", { class: "columns" },
+      section("Conversations", found.conversations.length, list(found.conversations.slice(0, 40), conversation, "None has arrived yet.")),
+      h("div", {}, found.exchanges.length ? brief(found.exchanges.map(row => row.exchange)) : null,
+        section("Briefings that were sent", found.briefings.length, list(found.briefings.slice(0, 20), row => h("div", {}, h("span", {}, row.about), " ", meta(day(row.at), `to ${row.to}`, row.published ? "" : "still to be written to the Outbox")), "None.")))),
+  ];
+}
+
+function brief(names) {
+  const about = h("input", { type: "search", name: "subject", "aria-label": "The subject of the briefing", placeholder: "What is it to be about?" }), only = h("input", { type: "checkbox" });
+  const to = names.length > 1 ? h("select", { "aria-label": "To which folder" }, names.map(name => h("option", { value: name }, name))) : { value: "" }, place = h("div", { "aria-live": "polite" });
+  const look = async event => {
+    event.preventDefault();
+    const asked = { about: about.value.trim(), to: to.value, changes: only.checked ? "yes" : "" };
+    if (!asked.about) return;
+    try {
+      const shown = await ask("brief", asked), kept = shown.left_out.may_not_leave;
+      if (shown.nothing_changed) return put(place, h("p", {}, "Nothing has changed since the last briefing about this."));
+      put(place, h("p", {}, h("strong", {}, "This is what would leave."), " Read it first.", kept ? ` ${kept} more bear on it and stay, because they may not leave.` : ""), h("pre", { class: "letter" }, shown.text),
+        h("button", { class: "main", type: "button", onclick: async () => {
+          try { const sent = await ask("send", null, { ...asked, digest: shown.digest }); await draw(); say(sent.problems?.length ? sent.problems.join(" ") : `Sent. It is in ${sent.file}`); } catch (error) { put(place, h("p", {}, error.message)); } } }, "Send it"));
+    } catch (error) { put(place, h("p", {}, error.message)); }
+  };
+  return section("Brief another assistant", null, h("p", { class: "soft" }, "One subject at a time. You see it before anything leaves."),
+    h("form", { class: "ask", onsubmit: look }, about, to.tagName ? to : null, h("button", {}, "Show it")), h("label", { class: "soft" }, only, " Only what changed since the last one about exactly this"), place);
 }
 
 // --- relations ------------------------------------------------------------------------
@@ -251,7 +346,7 @@ function answers(node) {
   if (!node.viewer_can.length) return null;
   const place = h("div");
   return [h("h3", {}, `Your part, as ${state.hello?.viewer}`), h("div", { class: "answers" }, node.viewer_can.map(name => h("button", { type: "button", onclick: () => put(place, 
-    inWords(ANSWERS[name][1], "", text => ask("answer", null, { task: node.task.task, answer: name, words: text }))) }, ANSWERS[name][0]))), place];
+    inWords(ANSWERS[name][1], "", text => ask("answer", null, { task: node.ref.split("@")[0], answer: name, words: text }))) }, ANSWERS[name][0]))), place];
 }
 
 function inWords(label, value, act) {
@@ -270,6 +365,7 @@ function memoryParts(node) {
   const about = node.about, place = h("div"), latest = node.revisions[0];
   return [
     facts([["Kind", about.kind], ["From", about.attribution === "self" ? "Abigail’s own conclusion" : about.attribution || "someone unnamed"], ["In their words", about.quote && `“${about.quote}”`],
+      ["Heard in", (about.heard_in || []).map(row => `a conversation in ${row.platform} (${row.id}${row.contribution ? `, contribution ${row.contribution}` : ""})`).join("; ")],
       ["Applies", about.context], ["Useful when", about.useful_when], ["Why it was kept", Object.entries(about.pertinence || {}).map(([name, text]) => `${name}: ${text}`)]]),
     ["rests on", "is relied on by", "gives grounds for", "contradicts", "answers", "supports", "refines"].map(kind => {
       const rows = node.links.filter(row => row.type === kind);
@@ -295,25 +391,48 @@ function otherParts(node) {
 
 let drawing = 0;
 async function draw() {
-  const turn = ++drawing, [, place = "mind", rest] = location.hash.match(/^#\/(\w+)(?:\/(.+))?$/) || [];
+  const turn = ++drawing, [, place = "overview", rest] = location.hash.match(/^#\/(\w+)(?:\/(.+))?$/) || [];
   document.querySelectorAll("header nav a").forEach(node => node.hash === `#/${place}` ? node.setAttribute("aria-current", "page") : node.removeAttribute("aria-current"));
   try {
-    const parts = await (place === "work" ? showWork() : place === "explore" ? showRelations(rest && decodeURIComponent(rest)) : showMind());
+    const parts = await (place === "work" ? showWork() : place === "explore" ? showRelations(rest && decodeURIComponent(rest)) : place === "mind" ? showMind() : place === "exchange" ? showExchange() : showOverview());
     if (turn !== drawing) return;
     put(main, parts);
-    say(problem());
+    say(problem(place));
   } catch (error) { if (turn === drawing) say(error.message); }
 }
 
-function problem() {
-  const lost = state.hello?.all.filter(row => row.unreachable).map(row => `${row.command} cannot be reached: ${row.unreachable}`) || [];
+function problem(place) {
+  const lost = state.hello?.all.filter((row, index) => row.unreachable && (place !== "overview" || !index)).map(row => `${row.command} cannot be reached: ${row.unreachable}`) || [];
   if (state.hello?.paused) lost.push("This mind is paused, so nothing new is kept and nothing can be answered.");
+  for (const row of state.hello?.components || []) if (!row.available && place !== "overview") lost.push(`${row.name} is not available. ${row.why}`);
   return lost.join(" ");
 }
 
+function report() {
+  const kinds = Object.entries(state.hello?.reports || {}), about = detail.hidden ? "" : state.selected || "";
+  if (!kinds.length) return say("This mind cannot take reports now.");
+  const kind = h("select", { "aria-label": "What kind" }, kinds.map(([name, meaning]) => h("option", { value: name }, meaning)));
+  const box = h("textarea", { rows: 4, required: true, maxlength: 1000, "aria-label": "What happened" }), refused = h("p", { role: "alert" });
+  const form = h("form", { onsubmit: async event => {
+    event.preventDefault();
+    try {
+      await ask("report", null, { kind: kind.value, words: box.value.trim(), ref: about.split("@")[0] });
+      put(detail, h("h2", {}, "Noted"), h("p", {}, "It stays on this machine. ‘abigail reports’ writes all of them out, without anything the mind holds, so that you can pass them on."),
+        h("button", { type: "button", onclick: () => { detail.hidden = true; } }, "Close"));
+    } catch (error) { refused.textContent = error.message; }
+  } }, h("label", {}, "What kind", kind), h("label", {}, "What happened", box), about ? h("p", { class: "soft" }, `About ${kindOf(about)} that you have open.`) : null,
+    h("div", { class: "answers" }, h("button", { class: "main" }, "Note it"), h("button", { type: "button", onclick: () => { detail.hidden = true; } }, "Cancel")), refused);
+  detail.hidden = false;
+  put(detail, h("h2", {}, "Something to report"), h("p", { class: "soft" }, "This is about how Abigail behaves. To change what it remembers, open the memory and choose “Put this right”."), form);
+  setTimeout(() => box.focus());
+}
+document.getElementById("report").addEventListener("click", report);
+
 addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
-addEventListener("focus", () => { if (!document.querySelector("textarea")) draw(); }); // a conversation may have changed something meanwhile
-ask("hello").then(({ providers }) => {
+addEventListener("focus", async () => { if (!document.querySelector("textarea")) { await meet(); draw(); } }); // a conversation may have changed something meanwhile
+const meet = () => ask("hello").then(({ providers }) => {
   state.hello = { ...providers[0], all: providers };
-  document.getElementById("whose").textContent = [state.hello.viewer && `Open for ${state.hello.viewer}`, state.hello.remembers].filter(Boolean).join(" · ");
-}).catch(error => say(error.message)).finally(draw);
+  put(document.getElementById("whose"), "Mind: ", h("strong", {}, state.hello.name || "none"), state.hello.viewer ? ` · open for ${state.hello.viewer}` : "");
+  document.title = state.hello.name ? `${state.hello.name} · Noah` : "Noah";
+}).catch(error => say(error.message));
+meet().finally(draw);

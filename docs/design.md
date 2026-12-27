@@ -14,14 +14,19 @@ writes `{"id": 1, "ok": true, "result": {...}}` or `{"id": 1, "ok": false, "erro
 
 | `op` | Result |
 |---|---|
-| `hello` | `owners`: whose references it can show. Also `viewer` and `paused` where they apply |
+| `hello` | `owners`: whose references it can show. `instances`: for each owner, which instances it holds, such as the identity of one mind. Also `name`, `viewer` and `paused` where they apply |
 | `look` (`ref`) | `ref`, `title`, `current`, `about`, `links` (`type`, `to`, `title`, `standing`, `basis`) and `more` |
 | `around` (`ref`, `depth`, `limit`) | `things`, each with the `path` to it, and `complete` |
 
-References use the contract the suite shares, `keturah.reference.v1`, so a reference in one component's links opens in the component that owns it. When no provider
-answers for an owner, Noah shows the reference and says that nothing connected can show it. It does not guess.
+References use the contract the suite shares, `keturah.reference.v1`, so a reference in one component's links opens in the component that owns it. A reference
+that names an instance goes only to the provider that holds that instance of that owner. The same key in another mind is something
+else, so Noah never falls back to it. When nothing open holds what a reference names, Noah shows the reference and says so, and refuses
+to act on it. A reference that names no instance is refused when more than one provider could hold it.
 
-The first provider is the mind, and also answers `understanding`, `work`, `answer` and `correct`.
+Every provider is greeted at the same time. One that cannot be reached is named, and tried again after 15 seconds. The others are not
+held up by it.
+
+The first provider is the mind, and also answers `understanding`, `work`, `answer`, `correct` and `report`.
 
 ## What is refused
 
