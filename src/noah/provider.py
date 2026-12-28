@@ -92,8 +92,9 @@ class Provider:
         finally:
             self._turn.release()
         if not answer["ok"]:
-            older = answer["error"].startswith("op must be one of")
-            raise Refused(f"What {self.name} runs on is older than this page and does not know it yet. An upgrade brings it." if older else answer["error"])
+            if answer["error"].startswith("op must be one of"):
+                raise Refused(f"What {self.name} runs on is older than this page and does not know it yet. An upgrade brings it.")
+            raise Refused(answer["error"])
         return answer["result"]
 
     def hello(self) -> dict:

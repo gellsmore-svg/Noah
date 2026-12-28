@@ -22,7 +22,8 @@ for line in sys.stdin:
     ok = op not in ("correct", "graph")
     hello = {"owners": [owner], "instances": {owner: [instance]} if instance else {}, "viewer": "Hana"}
     result = hello if op == "hello" else {"by": owner + instance, **asked}
-    print(json.dumps({"id": asked["id"], "ok": ok, "error": "No." if op == "correct" else "op must be one of: hello, look", "result": result}), flush=True)
+    why = "No." if op == "correct" else "op must be one of: hello, look"
+    print(json.dumps({"id": asked["id"], "ok": ok, "error": why, "result": result}), flush=True)
 '''
 
 
