@@ -262,7 +262,7 @@ function byItself(found) {
   const act = (text, action, given = "", main = false) => h("button", { type: "button", class: main && "main", onclick: async event => {
     event.target.disabled = true;
     try { await ask("steer", null, { action, state: given }); await draw(); } catch (error) { await draw(); say(error.message); } } }, text);
-  const now = !set.on ? "Off. What arrives waits until you have it taken in." : set.paused ? "Paused. What arrives stays where it is." : it.busy ? { work: "Abigail is at work on a task of her own now.", think: "Abigail is thinking a matter through now." }[it.sessions[0]?.kind] ?? "Abigail is taking a conversation in now."
+  const now = !set.on ? "Off. What arrives waits until you have it taken in." : set.paused ? "Paused. What arrives stays where it is." : it.busy ? { work: "Abigail is at work on a task of her own now.", think: "Abigail is thinking a matter through now.", weigh: "Abigail is deciding now what becomes of work that others were put ahead of." }[it.sessions[0]?.kind] ?? "Abigail is taking a conversation in now."
     : it.running ? "Waiting for something to arrive. This uses no AI." : "Turned on, and not running.";
   const pick = (name, rows, chosen) => h("select", { name }, rows.map(([value, text]) => h("option", { value, selected: value === chosen }, text)));
   const row = (text, field, note) => h("label", { class: "row" }, h("span", {}, text), field, note ? h("span", { class: "soft" }, note) : null);
@@ -270,8 +270,8 @@ function byItself(found) {
   const form = h("form", { class: "sheet", onsubmit: async event => {
     event.preventDefault();
     const given = new FormData(form), count = name => given.get(name) === "" ? null : Number(given.get(name));
-    const settings = { host: given.get("host"), fallback: given.get("fallback") ? [given.get("fallback")] : [], answer: given.get("answer") !== "none",
-      sessions_a_day: count("sessions_a_day"), minutes: count("minutes"), own_work_a_day: count("own_work_a_day"), think_a_day: count("think_a_day"), tokens_a_day: count("tokens_a_day") };
+    const settings = { host: given.get("host"), fallback: given.get("fallback") === (set.fallback[0] || "") ? set.fallback : given.get("fallback") ? [given.get("fallback")] : [], answer: given.get("answer") !== "none",
+      sessions_a_day: count("sessions_a_day"), minutes: count("minutes"), own_work_a_day: count("own_work_a_day"), think_a_day: count("think_a_day"), tokens_a_day: count("tokens_a_day"), ...(set.tells ? { tells: given.get("tells") } : {}) };
     if (settings.answer) settings.returns = given.get("answer");
     try { await ask("arrange", null, { settings: JSON.stringify(settings) }); await draw(); say("Kept."); } catch (error) { say(error.message); } } },
     row("Done with", pick("host", hosts, set.host), "With your own sign-in there."),
@@ -280,8 +280,9 @@ function byItself(found) {
       "What may not leave this mind is left out in every case, with all that rests on it."),
     row("Sessions a day, at most", number("sessions_a_day", set.sessions_a_day, 1), "Empty for no limit."), row("Minutes for one session", number("minutes", set.minutes, 1)),
     row("Tokens a day, at most", number("tokens_a_day", set.tokens_a_day, 1000), "Empty for no limit."),
-    row("Sessions a day for Abigail’s own tasks", number("own_work_a_day", set.own_work_a_day, 0), "For tasks she took on because of a conversation. 0 turns this off, and empty is no limit."),
+    row("Sessions a day for Abigail’s own tasks", number("own_work_a_day", set.own_work_a_day, 0), "For tasks she took on. 0 turns this off, and empty is no limit."),
     row("Sessions a day for her own thinking", number("think_a_day", set.think_a_day, 0), "On what does not fit, what is open, and what follows from a change. 0 turns this off, and empty is no limit."),
+    set.tells ? row("Of what she finds herself, tell me", pick("tells", [["what matters", "what corrects, answers or bears on a decision"], ["everything", "all that her tasks found"], ["nothing", "nothing until the subject comes up"]], set.tells)) : null,
     h("div", { class: "answers" }, h("button", { type: "submit" }, "Keep these")));
   return h("section", {}, h("h2", {}, "By itself"), h("p", {}, tag(set.on && it.running && !set.paused ? "on" : set.paused && set.on ? "paused" : set.on ? "not running" : "off", !(it.running && !set.paused)), now),
     it.attention.map(text => h("p", { class: "warn" }, text)), it.problems.map(text => h("p", { class: "warn" }, text)),
@@ -290,8 +291,8 @@ function byItself(found) {
     set.on ? h("p", { class: "soft" }, `With ${HOSTS[set.host]}. In the last day: ${it.last_day.sessions} ${set.sessions_a_day === null ? "sessions, without a limit" : `of at most ${set.sessions_a_day} sessions`}, and ${it.last_day.tokens.toLocaleString()} tokens.`) : null,
     h("details", { open: !set.host }, h("summary", {}, "How it is set"), form),
     it.sessions.length ? h("details", {}, h("summary", {}, "What the last sessions did"), list(it.sessions.slice(0, 10), one => h("div", {}, h("strong", {}, one.about), " ",
-      h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : one.kind === "think" ? "own thinking" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
-      one.outcome !== "done" ? h("p", { class: "soft" }, one.outcome) : null, one.detail ? h("p", { class: "soft" }, `Its own words: ${one.detail}`) : null,
+      h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : one.kind === "think" ? "own thinking" : one.kind === "weigh" ? "deciding what goes first" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
+      one.went_first ? h("p", { class: "soft" }, `Why it went first: ${one.went_first}`) : null, one.outcome !== "done" ? h("p", { class: "soft" }, one.outcome) : null, one.detail ? h("p", { class: "soft" }, `Its own words: ${one.detail}`) : null,
       one.said ? h("p", { class: "said" }, one.said.replaceAll("**", "")) : null), "")) : null);
 }
 

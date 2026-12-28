@@ -148,8 +148,13 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
             if not page.locator(f"input[name={name}]").is_visible():
                 page.get_by_text("How it is set").click()
             page.fill(f"input[name={name}]", "")
+        tells = page.locator("select[name=tells]")
+        if tells.count():  # Abigail 0.8 and later
+            tells.select_option("nothing")
         page.get_by_role("button", name="Keep these").click()
         page.get_by_text("sessions, without a limit").wait_for()
+        if tells.count():
+            assert ask("exchange", {})["automatic"]["settings"]["tells"] == "nothing"
         page.get_by_role("button", name="Stop", exact=True).click()
         page.get_by_text("does not run at present").wait_for(timeout=30000)
         page.get_by_role("searchbox", name="The subject of the briefing").fill("the browser")
