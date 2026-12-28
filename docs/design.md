@@ -27,6 +27,9 @@ Every provider is greeted at the same time. One that cannot be reached is named,
 held up by it.
 
 The first provider is the mind, and also answers `understanding`, `work`, `answer`, `correct` and `report`.
+It answers `graph`, `mind_itself` and `thinking` too, for the pages *Meaning* and *Thinking*: the web of things and relationships with its history, what the mind counts of itself and
+what changed in it, and what is thought about, why, and what goes first. All of it is read when the page asks. Noah keeps nothing of it and works out no counts of its own. An Abigail that is
+older does not know these, and the pages say so.
 
 ## What is refused
 
