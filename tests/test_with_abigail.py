@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 
 import pytest
@@ -16,6 +17,27 @@ from noah.cli import abigail
 from noah.provider import Provider, Providers
 from noah.server import Server
 
+# What Abigail would have kept about it: two readings of one thing, one of them revised, and a matter that is thought through.
+THOUGHT = """
+import json, pathlib, sys
+from abigail import cognition, graph, retention
+from abigail.interactive import LocalMind
+mind = LocalMind(pathlib.Path(sys.argv[1]))
+def say(text):
+    mind.event({"hook_event_name": "UserPromptSubmit", "session_id": "noah", "turn_id": text, "prompt": text})
+    return next(row["handle"] for row in (json.loads(path.read_text()) for path in (mind.home / "turns").glob("*.json")) if row["session"] == "noah")
+turn = say("The hall is more than its walls.")
+kept = retention.retain(mind, "The hall is more than its walls.", "experience", "speaker", {"consequentiality": "It decides what is to be saved."}, turn=turn, quote="The hall is more than its walls.")["reference"][1]
+mind.by = {"host": "Codex", "model": "a-model"}
+keys = graph.Graph(mind).keep(turn, [{"as": "use", "name": "Hall as gathering", "description": "The hall as what people do there.", "because": "It was said.", "grounds": [kept]},
+    {"as": "walls", "name": "Hall as building", "description": "The hall as walls and roof.", "because": "It was said.", "grounds": [kept]}],
+    [{"as": "r", "from": "walls", "to": "use", "label": "houses", "meaning": "Without the walls there is no gathering.", "because": "It was assumed.", "carries": "to the second", "grounds": [kept]},
+     {"from": "walls", "to": "s-premises", "label": "rests on a premise among", "meaning": "That only what can be touched is a hall.", "because": "It has to be assumed.", "standing": "inferred", "how_sure": "Fairly."}])["keys"]
+graph.Graph(mind).keep(say("They met in the barn."), [], [{"key": keys["r"].split("@")[0], "label": "can house", "meaning": "They gathered in a barn as well, so <i>these</i> walls are not needed for it.", "because": "The barn.", "carries": "to the second", "grounds": [kept]}])
+thinking = cognition.Cognition(mind)
+one = thinking.begin(turn := say("Think."), "research", "Whether the hall outlives its walls", "It was asked.", [kept])
+thinking.advance(turn, one["id"], done=[{"step": "1", "found": "The barn had served before."}])
+"""  # noqa: E501
 MIND = os.environ.get("NOAH_MIND")
 pytestmark = pytest.mark.skipif(not MIND, reason="set NOAH_MIND to a mind made for testing")
 
@@ -25,6 +47,7 @@ def server(tmp_path):
     copy = shutil.copytree(MIND, tmp_path / "mind")
     program = abigail(str(copy))[:-1]
     subprocess.run([*program, "exchange", "connect", str(tmp_path / "drive")], check=True, capture_output=True)
+    subprocess.run([sys.executable, "-c", THOUGHT, str(copy)], check=True)
     (tmp_path / "drive" / "Inbox" / "talk.json").write_text(json.dumps({
         "format": "abigail.exchange/1", "kind": "conversation", "id": "talk", "source": {"platform": "Elsewhere"},
         "conversation": {"title": "<b>not a tag</b>"}, "participants": [{"id": "p", "name": "Rowan", "role": "human"}],
@@ -88,6 +111,25 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
         page.locator("aside textarea").fill("This was put right in the browser.")
         page.get_by_role("button", name="Record it").click()
         page.locator("aside h2", has_text="This was put right in the browser.").wait_for()
+
+        page.get_by_role("link", name="Meaning", exact=True).click()
+        page.get_by_role("link", name="Metaphysical Premises").wait_for()
+        page.get_by_text("What this mind holds").wait_for()
+        page.locator(".meanings", has_text="They gathered in a barn as well").first.wait_for(state="attached")
+        page.get_by_role("searchbox").fill("gathering")
+        page.get_by_role("button", name="Find").click()
+        page.get_by_role("link", name="Hall as gathering", exact=True).click()
+        page.get_by_role("heading", name="Hall as gathering").wait_for()
+        page.locator(".meanings").get_by_text("so <i>these</i> walls are not needed").wait_for()  # as text
+        page.get_by_role("link", name="this relationship").first.click()
+        assert "[object" not in page.locator("main").inner_text()
+        page.locator(".steps .was", has_text="Without the walls there is no gathering.").first.wait_for()
+        page.get_by_role("button", name="Read the record").click()
+        page.locator("aside h2", has_text="Hall as building").wait_for()
+        page.get_by_role("link", name="Thinking", exact=True).click()
+        page.locator("main summary", has_text="Whether the hall outlives its walls").wait_for()
+        assert "Codex, a-model" in page.locator(".steps").first.inner_text()
+        assert "The barn had served before." in page.locator("main").inner_text()
 
         page.get_by_role("link", name="Exchange").click()
         page.get_by_role("button", name="Import 1 new").click()

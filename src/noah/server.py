@@ -18,6 +18,8 @@ from noah.provider import ACTS, Providers, Refused, Unreachable
 
 READS = {"understanding": {"about": str, "limit": int}, "work": {}, "look": {"ref": str, "limit": int},
          "around": {"ref": str, "depth": int, "limit": int},
+         "graph": {"ref": str, "find": str, "as_of": str}, "mind_itself": {"part": str, "since": str, "until": str},
+         "thinking": {},
          "exchange": {}, "brief": {"about": str, "to": str, "changes": str}}
 WRITES = {"answer": {"task", "answer", "words"}, "correct": {"ref", "words"}, "report": {"kind", "words", "ref"},
           "take_in": set(), "send": {"about", "digest", "to", "changes"}, "steer": {"action", "state"}, "arrange": {"settings"}}
