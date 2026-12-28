@@ -19,10 +19,11 @@ for line in sys.stdin:
     asked = json.loads(line); op = asked["op"]
     if asked.get("words") == "stop" or owner == "broken": sys.exit("it stopped")
     if owner == "hanging": time.sleep(60)
-    ok = op != "correct"
+    ok = op not in ("correct", "graph")
     hello = {"owners": [owner], "instances": {owner: [instance]} if instance else {}, "viewer": "Hana"}
     result = hello if op == "hello" else {"by": owner + instance, **asked}
-    print(json.dumps({"id": asked["id"], "ok": ok, "error": "No.", "result": result}), flush=True)
+    why = "No." if op == "correct" else "op must be one of: hello, look"
+    print(json.dumps({"id": asked["id"], "ok": ok, "error": why, "result": result}), flush=True)
 '''
 
 
@@ -140,6 +141,8 @@ def test_a_provider_that_stops_is_said_and_started_again_and_nothing_is_sent_twi
     assert providers.ask("work", {})["id"] == 2
     with pytest.raises(Refused, match="No."):
         providers.ask("correct", {"ref": "u-1", "words": "x"})
+    with pytest.raises(Refused, match="older than this page"):
+        providers.ask("graph", {})
     lost = Providers([Provider(["/nowhere/abigail"])]).hello()["providers"][0]
     assert "could not be started" in lost["unreachable"]
 

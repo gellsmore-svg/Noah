@@ -151,6 +151,106 @@ async function showWork() {
   ];
 }
 
+// --- the web of meaning ------------------------------------------------------------------
+
+const HOLDS = { stated: "stated", held: "held", inferred: "inferred", candidate: "proposed, not taken as so", unresolved: "not settled", withdrawn: "withdrawn" };
+const open = (row, text) => row.ref ? h("a", { href: "#/meaning/" + encodeURIComponent(row.ref) }, text || row.is) : h("span", {}, text || row.is);
+const account = one => [h("p", {}, h("strong", {}, one.label), " ", tag(HOLDS[one.standing] || one.standing, ["candidate", "unresolved", "inferred"].includes(one.standing)),
+    h("span", { class: "meta" }, `as ${one.as_understood_by} understands it`, one.in_context ? ` · in ${one.in_context}` : "")),
+  h("blockquote", {}, one.meaning)];
+const between = row => h("p", {}, open(row.from), " → ", open(row.to), " ", h("small", {}, h("a", { href: "#/meaning/" + encodeURIComponent(row.ref) }, "this relationship")));
+// Grounds and senses are lists of keys. How many came or went is said here, and the record shows which.
+const told = value => value == null || value === "" ? "nothing" : Array.isArray(value) ? value.map(one => typeof one === "string" ? one : Array.isArray(one) ? one[1] : one.ref ? one.ref[1] : one.is || one.key || "").join(", ") || "nothing" : String(value);
+const beforeAfter = changes => Object.entries(changes || {}).map(([name, one]) => one.before == null ? h("p", {}, h("b", {}, `${words(name)}: `), told(one.after))
+  : [h("p", { class: "was" }, h("b", {}, `${words(name)}, before: `), told(one.before)), h("p", {}, h("b", {}, "After: "), told(one.after))]);
+
+function searchMeaning(value) {
+  const box = h("input", { type: "search", name: "find", value: value || "", "aria-label": "Find a thing, premise or relationship", placeholder: "Find a thing, a premise or a relationship by its words" });
+  return h("form", { class: "ask", onsubmit: event => { event.preventDefault(); state.find = box.value.trim(); if (location.hash === "#/meaning") draw(); else location.hash = "#/meaning"; } }, box, h("button", { class: "main" }, "Find"));
+}
+
+async function showMeaning(ref) {
+  if (ref) return showOneMeaning(ref);
+  const [found, itself, changed] = await Promise.all([ask("graph", state.find ? { find: state.find } : {}), ask("mind_itself", { part: "measures" }), ask("mind_itself", { part: "changes", ...(state.since ? { since: state.since } : {}) })]);
+  const rows = state.find ? [...found.in_the_graph, ...found.memories] : found.catalogue;
+  return [
+    searchMeaning(state.find),
+    h("div", { class: "columns" },
+      h("div", {}, section(state.find ? `What shares words with “${state.find}”` : "Where to begin", null, h("p", { class: "soft" }, state.find ? "Found by words, wherever it belongs." : found.note),
+        list(rows, row => h("div", { class: "meanings" }, h("p", {}, open(row), " ", h("span", { class: "meta" }, row.directly_related == null ? words(row.sort) : `${row.directly_related} directly related`)), row.description ? h("p", { class: "soft" }, row.description) : null), "Nothing shares words with that.")),
+        state.find ? h("button", { class: "link", type: "button", onclick: () => { state.find = ""; draw(); } }, "Back to where to begin") : null),
+      h("div", {}, changes(changed), counts(itself))),
+  ];
+}
+
+function changes(found) {
+  const pick = h("input", { type: "date", "aria-label": "Changes since", value: (state.since || "").slice(0, 10), onchange: () => { state.since = pick.value; draw(); } });
+  const numbers = Object.entries(found.counts).filter(([, count]) => count).map(([name, count]) => `${count} ${words(name)}`);
+  const related = row => h("div", { class: "meanings" }, between(row), (row.means || []).map(account));
+  const revised = row => h("div", { class: "meanings" }, h("p", {}, row.between.join(" → ")), row.steps.map(step => [h("p", { class: "soft" }, `${words(step.did)}, because: ${step.because}`),
+    step.changed.map(one => beforeAfter(one.changes)), step.added.map(one => [h("p", { class: "soft" }, "Now also understood as:"), account({ as_understood_by: "Abigail", standing: "held", ...one })])]));
+  const reworded = row => h("div", { class: "meanings" }, h("p", {}, open(row, row.is || row.says)), typeof row.changes === "object" ? beforeAfter(row.changes) : null);
+  return section("What changed in it", null, h("label", { class: "soft" }, "Since ", pick), h("p", {}, numbers.join(", ") || "Nothing changed."),
+    found.relationships_changed?.length ? [h("h3", {}, "Relationships that mean something else now"), found.relationships_changed.map(revised)] : null,
+    [...(found.memories_changed || []), ...(found.things_changed || [])].length ? [h("h3", {}, "Put otherwise"), [...(found.memories_changed || []), ...(found.things_changed || [])].map(reworded)] : null,
+    found.relationships_added?.length ? h("details", {}, h("summary", {}, `New relationships, ${found.relationships_added.length} shown`), found.relationships_added.map(related)) : null,
+    found.may_bear_on?.length ? h("details", {}, h("summary", {}, "What this may bear on"), list(found.may_bear_on, row => open(row), ""), found.may_bear_on_is_complete ? null : h("p", { class: "soft" }, "There is more than was followed.")) : null);
+}
+
+function counts(found) {
+  const extra = row => Object.entries(row).filter(([name, value]) => !["unit", "count", "means", "counted_in"].includes(name) && value && (typeof value !== "object" || Object.keys(value).length))
+    .map(([name, value]) => h("p", { class: "soft" }, `${words(name)}: `, typeof value === "object" ? Object.entries(value).map(([key, number]) => `${words(key)} ${number}`).join(", ") : String(value)));
+  return section("What this mind holds", null, h("p", { class: "soft" }, found.not_measured),
+    found.measures.filter(row => row.count || /CUV/.test(row.unit)).map(row => h("div", { class: "count-row" }, h("strong", {}, row.count.toLocaleString()), h("div", {}, row.unit, h("p", { class: "soft" }, row.means), extra(row), h("p", { class: "soft" }, `Counted in: ${row.counted_in}`)))),
+    h("p", { class: "soft" }, `After change ${found.at.change}. Units with a count of 0 are left out.`));
+}
+
+async function showOneMeaning(ref) {
+  const node = await ask("graph", { ref, ...(state.asOf ? { as_of: state.asOf } : {}) });
+  const about = facts([["Known also as", node.aliases], ["Because", node.because], ["Kind", node.kind], ["From", typeof node.from === "string" ? node.from : null], ["Applies", node.context], ["Told apart", node.distinct]]);
+  const step = row => h("li", {}, h("time", {}, day(row.at)), row.did ? h("strong", {}, words(row.did)) : null, row.says ? h("p", {}, row.says) : null, row.because ? h("p", { class: "soft" }, `Because: ${row.because}`) : null,
+    Array.isArray(row.changed) ? row.changed.map(one => beforeAfter(one.changes)) : beforeAfter(row.changed), (row.added || []).map(one => account({ as_understood_by: "Abigail", standing: "held", ...one })));
+  const bears = node.a_change_bears_on;
+  return [
+    searchMeaning(""), h("p", {}, h("a", { href: "#/meaning" }, "Where to begin")),
+    h("div", { class: "columns" },
+      h("div", {}, h("section", {}, h("h2", {}, node.is), h("p", { class: "soft" }, words(node.sort), node.current === false ? " · no longer how it stands" : ""), node.description ? h("p", {}, node.description) : null,
+        node.means ? [between({ ...node, from: node.from, to: node.to, ref: node.ref }), node.means.map(account)] : null, about,
+        h("div", { class: "answers" }, h("button", { type: "button", onclick: () => select(node.ref) }, "Read the record"), h("button", { type: "button", onclick: () => explore(node.ref, true) }, "Follow its relations"))),
+        section("What it is related to", node.relationships.length, node.relationships.length ? node.relationships.map(row => h("div", { class: "meanings" }, between(row), row.means.map(account),
+          row.changed_since ? h("p", { class: "soft" }, "One end has been revised since this was said.") : null)) : h("p", { class: "none" }, "Nothing yet."), node.more ? h("p", { class: "soft" }, "There are more than are shown.") : null)),
+      h("div", {}, node.history?.length ? section("How it came to be this", null, h("ol", { class: "steps" }, node.history.map(step))) : null,
+        bears ? section("What a change to it bears on", bears.items.length, h("p", { class: "soft" }, "A reason to look again. It does not say that anything is wrong."),
+          list(bears.items, row => h("div", {}, open(row), h("p", { class: "soft" }, `${row.steps} ${row.steps === 1 ? "step" : "steps"} away`)), "Nothing that was related to it."), bears.complete ? null : h("p", { class: "soft" }, "There is more than was followed.")) : null)),
+  ];
+}
+
+// --- what Abigail thinks about by herself ------------------------------------------------
+
+async function showThinking() {
+  const found = await ask("thinking");
+  const going = found.undertakings.filter(row => row.state === "under way" || row.state === "resting"), ended = found.undertakings.filter(row => !going.includes(row));
+  const undertaking = row => h("details", { open: row.state === "under way" }, h("summary", {}, h("strong", {}, row.matter), " ", tag(row.state, row.state !== "finished"), h("span", { class: "meta" }, words(row.process), row.worked_on_by.length ? ` · ${row.worked_on_by.join("; ")}` : "")),
+    row.end ? [h("p", {}, row.end.account), row.end.remains ? h("p", { class: "soft" }, `Still open: ${row.end.remains}`) : null] : null,
+    row.resting ? h("p", { class: "soft" }, `It rests, because: ${row.resting.because} It goes on when: ${(row.resting.until || []).join("; ")}`) : null,
+    row.found.length ? h("ol", { class: "steps" }, row.found.map(note => h("li", {}, h("time", {}, `${day(note.at)} · ${note.by}`), note.found))) : h("p", { class: "none" }, "Nothing was found yet."),
+    row.next?.length && !row.end ? h("p", { class: "soft" }, `Next: ${row.next.map(one => one.do || one.step).join("; ")}`) : null,
+    h("p", {}, h("button", { class: "link", type: "button", onclick: () => select(row.ref) }, "Read the record"), row.task ? [" ", h("button", { class: "link", type: "button", onclick: () => select(row.task) }, "Its place in the work")] : null));
+  const order = found.order;
+  const place = (group, index) => h("li", {}, h("strong", {}, `${index + 1}. `), group.map(row => h("div", {}, link(row.what, row.ref), row.ready ? "" : h("span", { class: "soft" }, " waits for something"),
+    row.goes_first_because.map(why => h("p", { class: "soft" }, `Before “${why.before}”, because: ${why.because} (${why.reasons.map(one => `${one.tier}: ${words(one.weighs)}`).join("; ")})`)))));
+  const doubts = order ? [["These judgements contradict each other", order.contradictions], ["To be judged again, since what they rested on has changed", order.look_again], ["No longer hold", order.lapsed], ["Passed over again and again", order.overlooked]].filter(([, rows]) => rows.length) : [];
+  return [
+    h("p", {}, found.a_day ? `Abigail may think by herself in ${found.a_day} sessions a day.` : "Abigail does not think by herself between conversations. The Exchange page can allow it, or ‘abigail think’ gives her one session now."),
+    h("div", { class: "columns" },
+      h("div", {}, section("Under way", going.length, going.length ? going.map(undertaking) : h("p", { class: "none" }, "Nothing at present.")), section("Worked out", ended.length, ended.length ? ended.map(undertaking) : h("p", { class: "none" }, "Nothing yet."))),
+      h("div", {},
+        section("What could come next", found.to_go_on_with.length, list(found.to_go_on_with, row => h("div", {}, h("p", {}, row.matter), h("p", { class: "soft" }, `${words(row.process)}: ${row.because}`)), "Nothing is waiting.")),
+        order && order.groups.length ? section("What goes before what", null, h("p", { class: "soft" }, order.note), h("ol", { class: "list" }, order.groups.map(place)), doubts.map(([title, rows]) => h("p", { class: "soft" }, `${title}: ${rows.length}.`))) : null,
+        section("Examined for what each side takes for granted", found.examinations.length, list(found.examinations, row => h("div", {}, link(row.matter, row.ref), h("p", { class: "soft" }, [row.outcome || "not concluded", row.finished ? "" : "not finished", `${row.rounds.length} ${row.rounds.length === 1 ? "round" : "rounds"}`, [...new Set(row.rounds.map(one => one.by))].join("; ")].filter(Boolean).join(" · "))), "Nothing yet.")))),
+  ];
+}
+
 // --- conversations held elsewhere --------------------------------------------------------
 
 const HOSTS = { claude: "Claude Code", codex: "Codex" };
@@ -171,7 +271,7 @@ function byItself(found) {
     event.preventDefault();
     const given = new FormData(form), count = name => given.get(name) === "" ? null : Number(given.get(name));
     const settings = { host: given.get("host"), fallback: given.get("fallback") ? [given.get("fallback")] : [], answer: given.get("answer") !== "none",
-      sessions_a_day: count("sessions_a_day"), minutes: count("minutes"), own_work_a_day: count("own_work_a_day"), tokens_a_day: count("tokens_a_day") };
+      sessions_a_day: count("sessions_a_day"), minutes: count("minutes"), own_work_a_day: count("own_work_a_day"), think_a_day: count("think_a_day"), tokens_a_day: count("tokens_a_day") };
     if (settings.answer) settings.returns = given.get("answer");
     try { await ask("arrange", null, { settings: JSON.stringify(settings) }); await draw(); say("Kept."); } catch (error) { say(error.message); } } },
     row("Done with", pick("host", hosts, set.host), "With your own sign-in there."),
@@ -181,6 +281,7 @@ function byItself(found) {
     row("Sessions a day, at most", number("sessions_a_day", set.sessions_a_day, 1)), row("Minutes for one session", number("minutes", set.minutes, 1)),
     row("Tokens a day, at most", number("tokens_a_day", set.tokens_a_day, 1000), "Empty for no such limit."),
     row("Sessions a day for Abigail’s own tasks", number("own_work_a_day", set.own_work_a_day, 0), "For tasks she took on because of a conversation. 0 for none."),
+    row("Sessions a day for her own thinking", number("think_a_day", set.think_a_day, 0), "On what does not fit, what is open, and what follows from a change. 0 for none."),
     h("div", { class: "answers" }, h("button", { type: "submit" }, "Keep these")));
   return h("section", {}, h("h2", {}, "By itself"), h("p", {}, tag(set.on && it.running && !set.paused ? "on" : set.paused && set.on ? "paused" : set.on ? "not running" : "off", !(it.running && !set.paused)), now),
     it.attention.map(text => h("p", { class: "warn" }, text)), it.problems.map(text => h("p", { class: "warn" }, text)),
@@ -189,7 +290,7 @@ function byItself(found) {
     set.on ? h("p", { class: "soft" }, `With ${HOSTS[set.host]}. In the last day: ${it.last_day.sessions} of at most ${set.sessions_a_day} sessions, ${it.last_day.tokens.toLocaleString()} tokens.`) : null,
     h("details", { open: !set.host }, h("summary", {}, "How it is set"), form),
     it.sessions.length ? h("details", {}, h("summary", {}, "What the last sessions did"), list(it.sessions.slice(0, 10), one => h("div", {}, h("strong", {}, one.about), " ",
-      h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
+      h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : one.kind === "think" ? "own thinking" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
       one.outcome !== "done" ? h("p", { class: "soft" }, one.outcome) : null, one.detail ? h("p", { class: "soft" }, `Its own words: ${one.detail}`) : null,
       one.said ? h("p", { class: "said" }, one.said.replaceAll("**", "")) : null), "")) : null);
 }
@@ -310,7 +411,7 @@ function further(ref) {
   return section("Further out", null, h("div", { class: "answers" }, pick(2), pick(3)), place);
 }
 
-const KINDS = { memory: "understanding", change: "a saved change", question: "a question on the agenda", enquiry: "an enquiry", passage: "a passage" };
+const KINDS = { memory: "understanding", undertaking: "what Abigail thinks through", examination: "an examination of what each side takes for granted", change: "a saved change", question: "a question on the agenda", enquiry: "an enquiry", passage: "a passage" };
 function kindOf(ref) { const kind = ref.split("/")[1] || ""; return KINDS[kind] || (kind ? `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}` : ""); }
 
 function join(picture) {
@@ -439,7 +540,7 @@ async function draw() {
   const turn = ++drawing, [, place = "overview", rest] = location.hash.match(/^#\/(\w+)(?:\/(.+))?$/) || [];
   document.querySelectorAll("header nav a").forEach(node => node.hash === `#/${place}` ? node.setAttribute("aria-current", "page") : node.removeAttribute("aria-current"));
   try {
-    const parts = await (place === "work" ? showWork() : place === "explore" ? showRelations(rest && decodeURIComponent(rest)) : place === "mind" ? showMind() : place === "exchange" ? showExchange() : showOverview());
+    const parts = await (place === "work" ? showWork() : place === "explore" ? showRelations(rest && decodeURIComponent(rest)) : place === "mind" ? showMind() : place === "exchange" ? showExchange() : place === "meaning" ? showMeaning(rest && decodeURIComponent(rest)) : place === "thinking" ? showThinking() : showOverview());
     if (turn !== drawing) return;
     put(main, parts);
     say(problem(place));
