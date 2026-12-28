@@ -144,6 +144,12 @@ def test_a_person_reads_the_mind_answers_a_suggestion_and_puts_a_memory_right(se
         page.get_by_role("button", name="Start", exact=True).click()
         page.get_by_text("Paused. What arrives stays where it is.").wait_for(timeout=30000)
         assert page.get_by_text("of at most 7 sessions").count() == 1
+        for name in ("sessions_a_day", "own_work_a_day", "think_a_day"):
+            if not page.locator(f"input[name={name}]").is_visible():
+                page.get_by_text("How it is set").click()
+            page.fill(f"input[name={name}]", "")
+        page.get_by_role("button", name="Keep these").click()
+        page.get_by_text("sessions, without a limit").wait_for()
         page.get_by_role("button", name="Stop", exact=True).click()
         page.get_by_text("does not run at present").wait_for(timeout=30000)
         page.get_by_role("searchbox", name="The subject of the briefing").fill("the browser")

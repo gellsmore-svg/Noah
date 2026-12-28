@@ -241,7 +241,7 @@ async function showThinking() {
     row.goes_first_because.map(why => h("p", { class: "soft" }, `Before “${why.before}”, because: ${why.because} (${why.reasons.map(one => `${one.tier}: ${words(one.weighs)}`).join("; ")})`)))));
   const doubts = order ? [["These judgements contradict each other", order.contradictions], ["To be judged again, since what they rested on has changed", order.look_again], ["No longer hold", order.lapsed], ["Passed over again and again", order.overlooked]].filter(([, rows]) => rows.length) : [];
   return [
-    h("p", {}, found.a_day ? `Abigail may think by herself in ${found.a_day} sessions a day.` : "Abigail does not think by herself between conversations. The Exchange page can allow it, or ‘abigail think’ gives her one session now."),
+    h("p", {}, found.a_day === null ? "Abigail thinks by herself whenever something is open. No limit is set." : found.a_day ? `Abigail may think by herself in ${found.a_day} sessions a day.` : "Abigail does not think by herself between conversations. The Exchange page can allow it, or ‘abigail think’ gives her one session now."),
     h("div", { class: "columns" },
       h("div", {}, section("Under way", going.length, going.length ? going.map(undertaking) : h("p", { class: "none" }, "Nothing at present.")), section("Worked out", ended.length, ended.length ? ended.map(undertaking) : h("p", { class: "none" }, "Nothing yet."))),
       h("div", {},
@@ -262,7 +262,7 @@ function byItself(found) {
   const act = (text, action, given = "", main = false) => h("button", { type: "button", class: main && "main", onclick: async event => {
     event.target.disabled = true;
     try { await ask("steer", null, { action, state: given }); await draw(); } catch (error) { await draw(); say(error.message); } } }, text);
-  const now = !set.on ? "Off. What arrives waits until you have it taken in." : set.paused ? "Paused. What arrives stays where it is." : it.busy ? "Abigail is taking a conversation in now."
+  const now = !set.on ? "Off. What arrives waits until you have it taken in." : set.paused ? "Paused. What arrives stays where it is." : it.busy ? { work: "Abigail is at work on a task of her own now.", think: "Abigail is thinking a matter through now." }[it.sessions[0]?.kind] ?? "Abigail is taking a conversation in now."
     : it.running ? "Waiting for something to arrive. This uses no AI." : "Turned on, and not running.";
   const pick = (name, rows, chosen) => h("select", { name }, rows.map(([value, text]) => h("option", { value, selected: value === chosen }, text)));
   const row = (text, field, note) => h("label", { class: "row" }, h("span", {}, text), field, note ? h("span", { class: "soft" }, note) : null);
@@ -278,16 +278,16 @@ function byItself(found) {
     row("If that cannot be used", pick("fallback", [["", "wait for it"], ...hosts.map(([key, text]) => [key, `use ${text}`])], set.fallback[0] || "")),
     row("An answer holds", pick("answer", [["exchanged", "what went through this folder"], ["related", "that, and what is tied to it"], ["none", "nothing: send no answer"]], set.answer ? set.returns : "none"),
       "What may not leave this mind is left out in every case, with all that rests on it."),
-    row("Sessions a day, at most", number("sessions_a_day", set.sessions_a_day, 1)), row("Minutes for one session", number("minutes", set.minutes, 1)),
-    row("Tokens a day, at most", number("tokens_a_day", set.tokens_a_day, 1000), "Empty for no such limit."),
-    row("Sessions a day for Abigail’s own tasks", number("own_work_a_day", set.own_work_a_day, 0), "For tasks she took on because of a conversation. 0 for none."),
-    row("Sessions a day for her own thinking", number("think_a_day", set.think_a_day, 0), "On what does not fit, what is open, and what follows from a change. 0 for none."),
+    row("Sessions a day, at most", number("sessions_a_day", set.sessions_a_day, 1), "Empty for no limit."), row("Minutes for one session", number("minutes", set.minutes, 1)),
+    row("Tokens a day, at most", number("tokens_a_day", set.tokens_a_day, 1000), "Empty for no limit."),
+    row("Sessions a day for Abigail’s own tasks", number("own_work_a_day", set.own_work_a_day, 0), "For tasks she took on because of a conversation. 0 turns this off, and empty is no limit."),
+    row("Sessions a day for her own thinking", number("think_a_day", set.think_a_day, 0), "On what does not fit, what is open, and what follows from a change. 0 turns this off, and empty is no limit."),
     h("div", { class: "answers" }, h("button", { type: "submit" }, "Keep these")));
   return h("section", {}, h("h2", {}, "By itself"), h("p", {}, tag(set.on && it.running && !set.paused ? "on" : set.paused && set.on ? "paused" : set.on ? "not running" : "off", !(it.running && !set.paused)), now),
     it.attention.map(text => h("p", { class: "warn" }, text)), it.problems.map(text => h("p", { class: "warn" }, text)),
     h("div", { class: "answers" }, it.running ? [set.paused ? act("Go on", "resume", "", true) : act("Pause", "pause"), act("Stop", "stop")] : set.host ? act("Start", "start", "", true) : null,
       it.attention.length || Object.keys(it.hosts).length ? act("Try again", "retry") : null, set.on ? act(it.at_login ? "Do not start when I sign in" : "Start when I sign in", "at-login", it.at_login ? "off" : "on") : null),
-    set.on ? h("p", { class: "soft" }, `With ${HOSTS[set.host]}. In the last day: ${it.last_day.sessions} of at most ${set.sessions_a_day} sessions, ${it.last_day.tokens.toLocaleString()} tokens.`) : null,
+    set.on ? h("p", { class: "soft" }, `With ${HOSTS[set.host]}. In the last day: ${it.last_day.sessions} ${set.sessions_a_day === null ? "sessions, without a limit" : `of at most ${set.sessions_a_day} sessions`}, and ${it.last_day.tokens.toLocaleString()} tokens.`) : null,
     h("details", { open: !set.host }, h("summary", {}, "How it is set"), form),
     it.sessions.length ? h("details", {}, h("summary", {}, "What the last sessions did"), list(it.sessions.slice(0, 10), one => h("div", {}, h("strong", {}, one.about), " ",
       h("span", { class: "meta" }, tag(one.outcome === "done" ? "done" : one.outcome === "still going" ? "now" : "failed", one.outcome !== "done"), [day(one.at), HOSTS[one.host] + (one.instead_of ? ` instead of ${HOSTS[one.instead_of]}` : ""), one.kind === "work" ? "own task" : one.kind === "think" ? "own thinking" : "", `${one.seconds} s`].filter(Boolean).join(" · ")),
